@@ -1,0 +1,335 @@
+{
+  "root": "data\\tlu-states",
+  "folder_count": 30,
+  "total_files": 14447,
+  "total_image_files": 6325,
+  "total_xml_files": 5410,
+  "extension_counts": {
+    ".heic": 51,
+    ".jpeg": 108,
+    ".jpg": 6147,
+    ".mov": 1,
+    ".png": 19,
+    ".py": 4,
+    ".t7": 4,
+    ".txt": 2703,
+    ".xml": 5410
+  },
+  "product_counts": {
+    "apple": 1874,
+    "grape": 1231,
+    "orange": 580,
+    "potato": 2322,
+    "strawberry": 318
+  },
+  "origin_counts": {
+    "america": 718,
+    "australia": 43,
+    "china": 467,
+    "chinese": 163,
+    "dalat": 835,
+    "japan": 712,
+    "korea": 338,
+    "netherlands": 99,
+    "newzealand": 666,
+    "other": 1501,
+    "southafrica": 259,
+    "vietnam": 365,
+    "vietnamese": 159
+  },
+  "folder_rows": [
+    {
+      "label": "america_apple",
+      "origin": "america",
+      "product": "apple",
+      "total_files": 386,
+      "image_files": 386,
+      "txt_files": 0,
+      "annotation_xml_files": 386
+    },
+    {
+      "label": "america_grape",
+      "origin": "america",
+      "product": "grape",
+      "total_files": 251,
+      "image_files": 251,
+      "txt_files": 0,
+      "annotation_xml_files": 251
+    },
+    {
+      "label": "america_orange",
+      "origin": "america",
+      "product": "orange",
+      "total_files": 81,
+      "image_files": 81,
+      "txt_files": 0,
+      "annotation_xml_files": 81
+    },
+    {
+      "label": "australia_orange",
+      "origin": "australia",
+      "product": "orange",
+      "total_files": 43,
+      "image_files": 43,
+      "txt_files": 0,
+      "annotation_xml_files": 43
+    },
+    {
+      "label": "china-potato",
+      "origin": "china",
+      "product": "potato",
+      "total_files": 280,
+      "image_files": 176,
+      "txt_files": 104,
+      "annotation_xml_files": 176
+    },
+    {
+      "label": "china-strawberry",
+      "origin": "china",
+      "product": "strawberry",
+      "total_files": 129,
+      "image_files": 128,
+      "txt_files": 0,
+      "annotation_xml_files": 75
+    },
+    {
+      "label": "china_apple",
+      "origin": "china",
+      "product": "apple",
+      "total_files": 64,
+      "image_files": 64,
+      "txt_files": 0,
+      "annotation_xml_files": 64
+    },
+    {
+      "label": "china_grape",
+      "origin": "china",
+      "product": "grape",
+      "total_files": 49,
+      "image_files": 49,
+      "txt_files": 0,
+      "annotation_xml_files": 49
+    },
+    {
+      "label": "china_orange",
+      "origin": "china",
+      "product": "orange",
+      "total_files": 50,
+      "image_files": 50,
+      "txt_files": 0,
+      "annotation_xml_files": 0
+    },
+    {
+      "label": "chinese_apple",
+      "origin": "chinese",
+      "product": "apple",
+      "total_files": 64,
+      "image_files": 64,
+      "txt_files": 0,
+      "annotation_xml_files": 64
+    },
+    {
+      "label": "chinese_grape",
+      "origin": "chinese",
+      "product": "grape",
+      "total_files": 49,
+      "image_files": 49,
+      "txt_files": 0,
+      "annotation_xml_files": 0
+    },
+    {
+      "label": "chinese_orange",
+      "origin": "chinese",
+      "product": "orange",
+      "total_files": 50,
+      "image_files": 50,
+      "txt_files": 0,
+      "annotation_xml_files": 50
+    },
+    {
+      "label": "dalat-potato",
+      "origin": "dalat",
+      "product": "potato",
+      "total_files": 1290,
+      "image_files": 645,
+      "txt_files": 645,
+      "annotation_xml_files": 72
+    },
+    {
+      "label": "dalat-strawberry",
+      "origin": "dalat",
+      "product": "strawberry",
+      "total_files": 190,
+      "image_files": 190,
+      "txt_files": 0,
+      "annotation_xml_files": 0
+    },
+    {
+      "label": "japan_apple",
+      "origin": "japan",
+      "product": "apple",
+      "total_files": 383,
+      "image_files": 383,
+      "txt_files": 0,
+      "annotation_xml_files": 383
+    },
+    {
+      "label": "japan_grape",
+      "origin": "japan",
+      "product": "grape",
+      "total_files": 141,
+      "image_files": 141,
+      "txt_files": 0,
+      "annotation_xml_files": 141
+    },
+    {
+      "label": "japan_orange",
+      "origin": "japan",
+      "product": "orange",
+      "total_files": 188,
+      "image_files": 188,
+      "txt_files": 0,
+      "annotation_xml_files": 188
+    },
+    {
+      "label": "korea_grape",
+      "origin": "korea",
+      "product": "grape",
+      "total_files": 288,
+      "image_files": 288,
+      "txt_files": 0,
+      "annotation_xml_files": 288
+    },
+    {
+      "label": "korea_orange",
+      "origin": "korea",
+      "product": "orange",
+      "total_files": 50,
+      "image_files": 50,
+      "txt_files": 0,
+      "annotation_xml_files": 50
+    },
+    {
+      "label": "netherlands_apple",
+      "origin": "netherlands",
+      "product": "apple",
+      "total_files": 99,
+      "image_files": 99,
+      "txt_files": 0,
+      "annotation_xml_files": 99
+    },
+    {
+      "label": "newzealand_apple",
+      "origin": "newzealand",
+      "product": "apple",
+      "total_files": 666,
+      "image_files": 666,
+      "txt_files": 0,
+      "annotation_xml_files": 666
+    },
+    {
+      "label": "other-potato",
+      "origin": "other",
+      "product": "potato",
+      "total_files": 3452,
+      "image_files": 1501,
+      "txt_files": 1951,
+      "annotation_xml_files": 1501
+    },
+    {
+      "label": "southafrica_apple",
+      "origin": "southafrica",
+      "product": "apple",
+      "total_files": 112,
+      "image_files": 112,
+      "txt_files": 0,
+      "annotation_xml_files": 112
+    },
+    {
+      "label": "southafrica_grape",
+      "origin": "southafrica",
+      "product": "grape",
+      "total_files": 147,
+      "image_files": 147,
+      "txt_files": 0,
+      "annotation_xml_files": 147
+    },
+    {
+      "label": "vietnam_apple",
+      "origin": "vietnam",
+      "product": "apple",
+      "total_files": 50,
+      "image_files": 50,
+      "txt_files": 0,
+      "annotation_xml_files": 50
+    },
+    {
+      "label": "vietnam_grape",
+      "origin": "vietnam",
+      "product": "grape",
+      "total_files": 256,
+      "image_files": 256,
+      "txt_files": 0,
+      "annotation_xml_files": 256
+    },
+    {
+      "label": "vietnam_orange",
+      "origin": "vietnam",
+      "product": "orange",
+      "total_files": 59,
+      "image_files": 59,
+      "txt_files": 0,
+      "annotation_xml_files": 59
+    },
+    {
+      "label": "vietnamese_apple",
+      "origin": "vietnamese",
+      "product": "apple",
+      "total_files": 50,
+      "image_files": 50,
+      "txt_files": 0,
+      "annotation_xml_files": 50
+    },
+    {
+      "label": "vietnamese_grape",
+      "origin": "vietnamese",
+      "product": "grape",
+      "total_files": 50,
+      "image_files": 50,
+      "txt_files": 0,
+      "annotation_xml_files": 50
+    },
+    {
+      "label": "vietnamese_orange",
+      "origin": "vietnamese",
+      "product": "orange",
+      "total_files": 59,
+      "image_files": 59,
+      "txt_files": 0,
+      "annotation_xml_files": 59
+    }
+  ],
+  "known_split_pairs": {
+    "test_pairs.txt": [
+      "china potato",
+      "dalat potato",
+      "other potato",
+      "china strawberry",
+      "dalat strawberry"
+    ],
+    "train_pairs.txt": [
+      "china potato",
+      "dalat potato",
+      "other potato",
+      "china strawberry",
+      "dalat strawberry"
+    ],
+    "val_pairs.txt": [
+      "china potato",
+      "dalat potato",
+      "other potato",
+      "china strawberry",
+      "dalat strawberry"
+    ]
+  }
+}

@@ -1,4 +1,4 @@
-# Agricultural Product Recognition Research Specification
+# Agricultural Folder-Level Recognition Research Specification
 
 Last verified: 2026-05-27 from local repository and public sources.
 
@@ -10,7 +10,7 @@ SWAT's original contribution is not copied directly. The original paper retrieve
 
 Primary research title candidate:
 
-> Stage-Wise Foundation Model Adaptation for Agricultural Product Recognition
+> Stage-Wise Foundation Model Adaptation for Agricultural Folder-Level Recognition
 
 ## 2. Source Context
 
@@ -28,7 +28,7 @@ Verified public sources:
 
 Local repository sources:
 
-- `README.md`, `retrieval/RETRIEVAL.md`, `main.py`, `utils/parser.py`, `utils/training.py`, `utils/dataloader.py`
+- `README.md`, `REPO_SPEC.md`, `main.py`, `utils/parser.py`, `utils/training.py`, `utils/dataloader.py`
 - New dataset root: `data/tlu-states`
 
 ## 3. Dataset Context
@@ -81,25 +81,28 @@ This split is not sufficient as the final classification split for all 30 raw fo
 
 ## 4. Problem Definition
 
-### Primary Task: Product Recognition
+### Primary Task: Folder-Level Class Recognition
 
-Given an image of an agricultural product, predict the product category:
+Given an agricultural image, predict the raw folder class:
+
+```text
+america_apple, china-potato, dalat-strawberry, ...
+```
+
+This is the core task because the current Stage 1 decision is to treat each
+folder under `data/tlu-states/images` as one independent class. The model
+therefore predicts 30 classes.
+
+### Secondary Analysis: Product-Level Grouping
+
+Product labels are derived metadata:
 
 ```text
 apple, grape, orange, potato, strawberry
 ```
 
-This is the core task because it matches the user's stated problem: recognizing agricultural products.
-
-### Secondary Task: Origin-Product Pair Recognition
-
-Given an image, predict the raw compound folder class, for example:
-
-```text
-america_apple, china-potato, dalat-strawberry
-```
-
-This task is harder and can show whether the model recognizes fine-grained origin/state-product appearance differences.
+They are used for grouped metrics and ablations, not as the main training label
+for Stage 1.
 
 ### Optional Task: Origin/State Recognition
 
@@ -115,7 +118,7 @@ This is optional because the dataset contains semantically duplicated labels suc
 
 ### RQ1. Model Comparison
 
-How do CLIP-first, DINOv3, and hybrid foundation-model approaches compare against conventional image classification baselines for agricultural product recognition?
+How do CLIP-first, DINOv3, and hybrid foundation-model approaches compare against conventional image classification baselines for folder-level agricultural recognition?
 
 Required comparisons:
 
@@ -305,4 +308,3 @@ The project is ready for paper writing when it has:
 - A completed ablation table.
 - A practical prediction demo or batch inference script.
 - Clear logs and result CSV files for all reported numbers.
-

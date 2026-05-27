@@ -1,2 +1,13 @@
-dataset_path: /scratch/group/real-fs/dataset/
-retrieved_path: /scratch/group/real-fs/retrieved/
+# Current project paths.
+project_name: agri-recognition
+tlu_states_root: data/tlu-states
+tlu_states_images: data/tlu-states/images
+tlu_states_annotations: data/tlu-states/annotations
+eda_output_dir: research/agri_recognition/eda/outputs
+output_dir: output/agri_recognition
+
+# Legacy SWAT compatibility keys.
+# Kept only so old reference code that reads `dataset_path` and `retrieved_path`
+# does not fail during refactoring. Retrieval is not part of the new project.
+dataset_path: data
+retrieved_path: unused_retrieval_disabled

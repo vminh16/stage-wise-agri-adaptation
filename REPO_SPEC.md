@@ -1,212 +1,193 @@
-# SWAT Repository Context Spec
+# REPO SPEC - Agri Recognition From SWAT
 
-Last verified: 2026-05-27 from local repository files.
+Updated: 2026-05-27
 
-## Purpose
+## 1. Current Project Context
 
-This repository implements **SWAT: Few-Shot Recognition via Stage-Wise Retrieval-Augmented Finetuning**. The project adapts pretrained vision-language models, mainly CLIP/OpenCLIP variants, for few-shot image recognition by combining downstream few-shot examples with pretraining images retrieved from LAION-style data.
+This repository started from the SWAT codebase:
 
-The README states the core problem as few-shot recognition with retrieved pretraining images, and frames SWAT as addressing two retrieved-data issues: domain gap and imbalanced distribution. The training scripts confirm the main SWAT recipe: stage 1 uses `--method cutmix` with `--data_source fewshot+retrieved`; later stages retrain on few-shot data.
+> Few-Shot Recognition via Stage-Wise Retrieval-Augmented Finetuning.
 
-## Verified Evidence Sources
-
-The repository summary in this spec is cross-checked against these local sources:
-
-- `README.md`: project goal, paper context, usage commands, baseline commands.
-- `DATASETS.md`: expected dataset/retrieved-data layout, fixed splits, few-shot split generation.
-- `retrieval/RETRIEVAL.md`: LAION retrieval workflow, safety warning, sampling strategy, expected `T2T500.txt` output.
-- `utils/parser.py`: CLI arguments, data-source routing, config loading, method side effects.
-- `main.py`: stage-wise execution flow, WiSE-FT, tau normalization, final result summary.
-- `utils/dataloader.py`, `utils/datasets/dataset_utils.py`: split file format and dataloader behavior.
-- `utils/models.py`, `utils/optimizers.py`, `utils/losses.py`, `utils/training.py`: model loading, classifier setup, trainable parameters, losses, training loops.
-- `retrieval/*.py`: string matching, image download, feature extraction, and sampling implementation.
-- `scripts/*.sh`: reproducible command wrappers for SWAT and baselines.
-
-## High-Level Architecture
-
-- `main.py` is the primary experiment entrypoint. It parses args, creates loggers, seeds training, loads the VLM, builds text prompts, creates a classifier head, runs stage 1 training, optionally runs stage 2 linear probing and stage 2 few-shot finetuning, then prints a CSV-like result row.
-- `utils/` contains the reusable training stack:
-  - `parser.py`: command-line args and dataset split routing.
-  - `logger.py`: output directory, checkpoint directory, logs, `loss.csv`, and device selection.
-  - `extras.py`: image transforms, CLIP/OpenCLIP engine loading, helper metrics.
-  - `prompt.py`: prompt/template construction and cached prompt embeddings.
-  - `models.py`: model/classifier setup and checkpoint/test-score saving.
-  - `dataloader.py`: dataset construction, pre-extracted feature flow, mixed few-shot/retrieved loaders, unlabeled loaders.
-  - `training.py`: zeroshot, probing, CMLP, finetuning, mixup, CutMix, CMO, FixMatch, FLYP, and related loops.
-  - `losses.py`: CE, weighted CE, focal loss, balanced softmax.
-  - `datasets/`: split-file-backed datasets plus ImageNet/iNat helpers.
-- `retrieval/` contains the LAION retrieval pipeline: synonym/query preparation, SQLite FTS string matching, URL/image download, metadata/caption mapping, feature extraction, and class-balanced sampling.
-- `scripts/` contains bash wrappers for paper-style experiments: SWAT, SWAT+, finetuning, probing, REAL-Prompt, REAL-Linear, CMLP, zero-shot, and batch runs.
-- `data/` stores metadata and split files, not the full images. Each dataset directory contains train/val/test, few-shot splits, retrieval splits, and metrics JSON files used for prompts/retrieval.
-- `plots_tables/` contains scripts to reproduce paper figures/tables from saved results/logs.
-- `backup_scripts/` contains shell helpers for zipping/uploading retrieved images.
-
-## Runtime Configuration
-
-`config.yml` defines two absolute roots:
-
-```yaml
-dataset_path: /scratch/group/real-fs/dataset/
-retrieved_path: /scratch/group/real-fs/retrieved/
-```
-
-These paths are consumed by `utils/parser.py` and retrieval scripts. On a different machine, update `config.yml` before running experiments.
-
-The environment instructions target Linux conda with Python 3.8, PyTorch/torchvision, OpenCLIP, OpenAI CLIP, img2dataset, pandas, tensorboard, timm, and related packages. The checked-in `requirements.txt` is a conda explicit-style environment file for `linux-64`.
-
-## Data Model
-
-Split files use three whitespace-separated fields:
+The current research project is no longer the original LAION retrieval task. The
+project has been redirected to agricultural product recognition on the local
+dataset:
 
 ```text
-image_path class_id source_flag
+data/tlu-states
 ```
 
-- `source_flag = 1`: downstream/few-shot image.
-- `source_flag = 0`: retrieved image.
+The research requirement from the instructor is interpreted as:
 
-For downstream data, `image_path` is usually relative to `dataset_path/<dataset>`. For retrieved data, `T2T500.txt` entries may be absolute paths under `retrieved_path/<dataset>`.
+1. use CLIP/OpenCLIP first, then evaluate DINOv3 and a CLIP-DINO hybrid;
+2. use AdamW first, with Muon left as an optional optimizer comparison;
+3. replace retrieval with recognition;
+4. answer three research questions: model comparison, ablation study, and
+   practical prediction.
 
-`utils.datasets.dataset_utils.MyDataset` loads one or more split files plus one or more root paths, prepends the root path to each split line, opens images with torchvision's default loader, applies the selected transform, and returns `(image, label, sampled_tokenized_prompt, source_flag)`.
+## 2. Final Stage 1 Task Definition
 
-## Main Training Workflow
+The Stage 1 task is folder-level image classification.
 
-1. `parse_args()` reads CLI options and `config.yml`.
-2. `set_logger()` creates `output/<folder>/output_<dataset>/<case_name>/`, `model_ckpts/`, `loss.csv`, and logger handlers.
-3. `set_training_seed()` seeds Python, NumPy, and PyTorch and sets deterministic cuDNN behavior.
-4. `set_model()` calls `get_engine()` to load CLIP/OpenCLIP and the matching tokenizer/preprocess.
-5. `set_prompt()` loads or creates prompt text, tokenized prompts, and prompt tensors from `data/<dataset>/<dataset>_metrics-LAION400M.json`.
-6. `set_classifier()` initializes `MyLinear`, usually from averaged text embeddings for `REAL-Prompt`, `REAL-Linear`, or `text`.
-7. `run_stage1_finetuning()` builds dataloaders, loss, optimizer, scheduler, optional zero-shot check, then dispatches by `args.method`.
-8. Stage 1 optionally evaluates WiSE-FT interpolation and tau-normalized classifier weights, saves scores/confusion matrices/checkpoints, and returns the best checkpoint path.
-9. Unless `--skip_stage2` is set, `run_stage2_probing()` reloads the stage 1 checkpoint, extracts features, and trains a linear probe on few-shot data.
-10. Unless `--skip_stage2` is set, `run_stage2_FSFT()` reloads the stage 1 checkpoint and runs 10 epochs of few-shot finetuning.
-11. The process prints a CSV-like result summary:
-    `dataset,method,data_source,cls_init,shots,seed,retrieval_split,stage1_acc,wsft_acc,stage2_lp_acc,stage2_fsft_acc`.
+Each folder under:
 
-## Key Methods
-
-- `zeroshot`: no training; checks zero-shot classifier accuracy and skips stage 2.
-- `probing` / `REAL-Linear` / `CMLP`: freeze visual encoder and train classifier/text-adaptation components.
-- `finetune`: train visual encoder plus classifier head with CE-style loss.
-- `cutmix`: SWAT's stage 1 default in `scripts/run_dataset_seed_SWAT.sh`; combines few-shot and retrieved data through the unified training split and applies CutMix.
-- `cutmix-fs`, `mixup-fs`, `finetune-mixed`: use an additional few-shot dataloader alongside mixed/retrieved data.
-- `fixmatch`: uses labeled and unlabeled loaders.
-- `FLYP`: contrastive fine-tuning with image/text pairs, with optional text-tower locking.
-
-## Retrieval Workflow
-
-The retrieval docs and scripts implement this path:
-
-1. Build or reuse class synonyms/alternate names in dataset metric JSON files.
-2. Use `laion_parser.py` with SQLite FTS tables to find LAION captions matching class names/synonyms.
-3. Use `laion_downloader.py` and img2dataset to download matched URLs and restructure images by class.
-4. Use `process_meta_map.py` to map downloaded images to captions.
-5. Use `extract_mined_feature.py` to extract image and caption features into `<dataset>_<model_cfg>_mined.pth`.
-6. Use `sample_retrieval.py` to sample class-balanced retrieval splits such as `T2T500.txt`.
-
-The default documented sampling method is prompt-to-caption ranking (`T2T-rank`) with 500 samples per class, producing split files copied into `data/<dataset>/`.
-
-## Two Main Execution Paths
-
-### Path A: Train With Existing Splits
-
-Use when `data/<dataset>/*.txt`, prompt metric JSON, downstream images, and retrieved images already exist.
-
-Typical command:
-
-```bash
-bash scripts/run_dataset_seed_SWAT.sh semi-aves 1
+```text
+data/tlu-states/images
 ```
 
-Practical viability: highest for reproducing experiments because it follows the checked-in scripts and avoids rebuilding LAION retrieval artifacts.
+is one independent class. The main classifier therefore predicts 30 classes.
 
-Approximate compute shape: stage training loops are `O(E * Batches * model_forward_backward)` time and `O(batch_size * activation_size + model_size)` memory, with extra checkpoint/log artifacts under `output/` and `results/`.
+Product-level groupings such as `apple`, `grape`, `orange`, `potato`, and
+`strawberry` are not the main labels. They are retained as metadata for error
+analysis and ablation.
 
-### Path B: Rebuild Retrieval Splits
+## 3. Dataset Snapshot From EDA
 
-Use when retrieved split files or retrieved image folders are missing.
+EDA artifacts are stored in:
 
-Typical flow:
-
-```bash
-cd retrieval
-python laion_parser.py --dataset semi-aves
-python laion_downloader.py --dataset semi-aves --sampling all
-python process_meta_map.py semi-aves
-python extract_mined_feature.py --dataset semi-aves --model_cfg vitb32_openclip_laion400m
-python sample_retrieval.py --prefix T2T500 --num_samples 500 --sampling_method T2T-rank --dataset semi-aves
+```text
+research/agri_recognition/eda/outputs
 ```
 
-Practical viability: lower than Path A because it depends on large LAION database files, URL availability, storage, network throughput, GPU feature extraction, and safety review of downloaded content.
+Current verified counts:
 
-Approximate compute shape: string matching scales with the number of classes, synonym terms, and FTS shards; feature extraction scales as `O(num_retrieved_images * model_forward)` time and stores feature tensors plus image/caption metadata.
+- folder-level classes: 30
+- image files: 6,325
+- XML annotation files: 5,410
+- total files under dataset root: 14,447
+- product groups: 5
 
-## Outputs and Ignored Artifacts
+Product image counts:
 
-Training creates:
+| Product | Images |
+| --- | ---: |
+| potato | 2,322 |
+| apple | 1,874 |
+| grape | 1,231 |
+| orange | 580 |
+| strawberry | 318 |
 
-- `output/<experiment>/output_<dataset>/<case_name>/main.log`
-- `output/<experiment>/output_<dataset>/<case_name>/loss.csv`
-- `output/<experiment>/output_<dataset>/<case_name>/stage*_model_best-epoch_*_best.pth`
-- `output/<experiment>/output_<dataset>/<case_name>/stage*_test_scores.json`
-- `output/<experiment>/output_<dataset>/<case_name>/stage*_test_confusion_matrix.pkl`
-- `results/<experiment>/<dataset>.csv`
+Important dataset risks:
 
-The `.gitignore` excludes generated outputs, model checkpoints, `.pth`, `.pkl`, `.csv`, plots, downloaded databases, parquet files, `pre_extracted/`, and prompt caches. The checked-in `clean_up.py` deletes `pre_extracted` and `prompts` directories inside `data/`.
+- Class imbalance is large. The smallest folder has 43 images and the largest
+  folder has 1,501 images.
+- There are naming variants such as `china_*` versus `chinese_*`, and
+  `vietnam_*` versus `vietnamese_*`. Stage 1 keeps them as separate labels, but
+  this must be discussed in analysis.
+- Existing `train_pairs.txt`, `val_pairs.txt`, and `test_pairs.txt` only cover
+  five potato/strawberry pairs and are not suitable as the final 30-class split.
+- XML annotations are incomplete across folders. They are useful for later crop
+  or localization ablations, not for Stage 1 labels.
+- There are `.heic` images, so the image loading pipeline should include HEIC
+  support or filter/convert those files explicitly.
 
-## Known Risks and Caveats
+## 4. Repository Layout After Cleanup
 
-- `config.yml` currently points to Linux scratch paths; experiments will fail on machines without matching dataset/retrieved roots.
-- Retrieval docs warn that LAION-derived retrieved images may contain unsafe or NSFW content; inspect and handle downloaded data carefully.
-- Full retrieval requires a very large LAION SQLite database and substantial storage; `retrieval/RETRIEVAL.md` mentions a pre-created `laion400m.db` file of 135 GB.
-- The conda environment file is `linux-64`; Windows execution may need WSL/Linux, a separate environment, or dependency adjustment.
-- `utils/extras.py` references `InterpolationMode.BICUBIC` in the validation branch of `transform()`, but this symbol is not imported in that file. The current main validation path normally uses model preprocess transforms from CLIP/OpenCLIP, but direct calls to `transform(..., mode!='train')` should be checked before use.
-- `utils/logger.py` attaches handlers to the root logger and does not clear existing handlers. Multiple `main.py` runs in the same Python process may duplicate log lines.
-- Some code paths are present but not fully wired in `utils/parser.py`; for example parser choices include `ltrain`, `ltrain+val`, and unlabeled combinations, but the final split-routing block only implements `fewshot`, `retrieved`, `fewshot+retrieved`, and `dataset-cls`.
+```text
+.
+|-- README.md
+|-- REPO_SPEC.md
+|-- LICENSE
+|-- requirements.txt
+|-- config.yml
+|-- main.py
+|-- testing.py
+|-- utils/
+|-- research/agri_recognition/
+|-- docs/superpowers/
+|-- tests/
+`-- data/tlu-states/        # ignored by git
+```
 
-## Safe Editing Guidelines for Future Work
+## 5. Code Kept For Reuse
 
-- Preserve split-file format: `path label source_flag`.
-- Update `config.yml` rather than hardcoding local dataset paths into code.
-- Treat `output/`, `results/`, `data/*/pre_extracted/`, and `data/*/prompts/` as generated artifacts.
-- Prefer adding focused scripts or flags around existing `main.py`/`utils` abstractions instead of duplicating training loops.
-- Before changing a method, trace `utils/parser.py -> main.py -> utils/dataloader.py -> utils/training.py`, because several args are mutated during parsing and stage transitions.
-- Avoid committing generated `.pth`, `.pkl`, `.csv`, downloaded LAION metadata, prompt caches, and pre-extracted features.
+The following files are kept because they contain reusable patterns even though
+they are not yet the clean Stage 1 training pipeline.
 
-## Current User Research Context: Agricultural Recognition
+| Path | Keep Reason | Current Risk |
+| --- | --- | --- |
+| `main.py` | Stage-wise training orchestration, WiSE-FT, tau normalization ideas | tightly coupled to SWAT datasets, few-shot files, and retrieval flags |
+| `testing.py` | validation, confusion matrix, per-class score calculation | imports ImageNet OOD and old dataset registry |
+| `utils/models.py` | CLIP/OpenCLIP model loading, linear classifier head, checkpoint helpers | assumes fixed CLIP feature dimensions and old dataset class counts |
+| `utils/optimizers.py` | AdamW setup, warmup cosine scheduler, parameter grouping | no Muon support yet; CLIP-specific `model.visual` assumptions |
+| `utils/losses.py` | CE, Focal, WeightedCE, BalancedSoftmax | some losses reference Semi-Aves hard-class logic |
+| `utils/logger.py` | experiment output folder and logging pattern | output naming still SWAT-style |
+| `utils/extras.py` | transforms, CLIP/OpenCLIP engine loader, utility functions | imports both `open_clip` and `clip`; contains Semi-Aves-specific analysis helpers |
+| `utils/randaugment.py` | augmentation operators for later ablation | not needed for the first zero-shot baseline |
+| `utils/features.py` | text/image feature extraction helpers | has duplicated function names and CLIP-specific assumptions |
+| `utils/dataloader.py` | examples of split-file loaders and pre-extracted feature loaders | current split format is not yet TLU folder-class format |
+| `utils/training.py` | reference training loops for probing, finetuning, CutMix, MixUp | large monolithic file; should be mined, not used directly |
+| `utils/datasets/` | old dataset wrapper examples | current TLU dataset needs a new dataset wrapper |
 
-Updated on 2026-05-27 after scanning `data/tlu-states`.
+## 6. Code Removed
 
-The active research direction is no longer to reproduce SWAT's LAION retrieval pipeline. The project should adapt SWAT's stage-wise foundation-model training idea to an agricultural product recognition study.
+The following old SWAT components were removed after path verification because
+they are not part of the recognition-focused project:
 
-User requirements:
+- `retrieval/`
+- `plots_tables/`
+- `backup_scripts/`
+- `scripts/`
+- `assets/`
+- `prepare_datasets_labels.py`
+- `prepare_fewshot_txt.py`
+- `clean_up.py`
+- `DATASETS.md`
+- `ENV.md`
+- generated `__pycache__/` folders
 
-- Use CLIP or DINOv3.
-- Use AdamW or Muon.
-- Replace retrieval with recognition.
-- Answer three research questions: model comparison, ablation study, and practical prediction.
+These can be recovered from the initial git commit if needed.
 
-Local dataset context:
+## 7. Environment State
 
-- New dataset root: `data/tlu-states`.
-- Observed image-like files: 6,325.
-- Observed XML annotations: 5,410.
-- Raw folder labels are origin/product pairs such as `america_apple`, `china-potato`, and `dalat-strawberry`.
-- Product-level labels can be derived as five classes: `apple`, `grape`, `orange`, `potato`, `strawberry`.
-- XML annotations use object name `fruit` in sampled files, so they are useful for localization/crop ablations rather than product labels.
+The intended environment is named `swat`.
 
-Recommended research framing:
+Observed state on 2026-05-27:
 
-- Primary task: product recognition.
-- Secondary task: origin-product pair recognition.
-- Main track: CLIP-first baseline, DINOv3 recognition backbone, then hybrid late fusion.
-- Correct SWAT framing: SWAT motivates stage-wise adaptation, but this project removes external retrieval and studies recognition-centered adaptation on the agricultural dataset.
+- Conda lists `C:\Users\USER\anaconda3\envs\swat`.
+- The env currently has no `python.exe`.
+- `conda list -n swat` reports no installed packages.
+- `conda run -n swat python` falls through to the system Python at
+  `C:\Users\USER\AppData\Local\Programs\Python\Python311\python.exe`.
 
-Detailed research spec:
+Therefore the env exists but is not initialized as a usable project Python
+environment yet.
 
-- `docs/superpowers/specs/2026-05-27-agri-recognition-research-design.md`
+Recommended setup:
 
-Implementation plan:
+```powershell
+conda activate swat
+conda install python=3.11 -y
+python -m pip install -U pip
+python -m pip install -r requirements.txt
+```
 
-- `docs/superpowers/plans/2026-05-27-agri-recognition-implementation-plan.md`
+## 8. Current Research Direction
+
+Stage 1 should implement the following pipeline:
+
+1. Build a manifest from `data/tlu-states/images`, with columns:
+   `path`, `label`, `class_id`, `origin`, `product`, `extension`.
+2. Generate stratified train/val/test splits over the 30 folder labels.
+3. Run CLIP/OpenCLIP zero-shot recognition using prompts derived from folder
+   labels.
+4. Run CLIP/OpenCLIP linear probing or classifier-head training.
+5. Fine-tune visual encoder with AdamW after the baseline is stable.
+6. Report top-1 accuracy, macro-F1, balanced accuracy, per-class recall, and
+   confusion matrix.
+7. Use product and origin metadata for secondary analysis.
+
+## 9. Next Implementation Boundary
+
+The next code should not start from old `main.py` directly. A cleaner path is:
+
+```text
+research/agri_recognition/
+|-- datasets/
+|-- experiments/
+|-- models/
+|-- training/
+`-- evaluation/
+```
+
+The old SWAT code should be used as reference only. This avoids importing
+retrieval assumptions into the agricultural recognition paper.

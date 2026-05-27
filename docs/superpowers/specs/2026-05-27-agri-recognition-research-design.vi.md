@@ -1,4 +1,4 @@
-# Đặc tả nghiên cứu nhận dạng nông sản
+# Đặc tả nghiên cứu nhận dạng nông sản theo folder class
 
 Lần kiểm tra cuối: 2026-05-27 từ repository nội bộ và các nguồn công khai.
 
@@ -10,7 +10,7 @@ Dự án này điều chỉnh codebase SWAT từ **retrieval-augmented few-shot 
 
 Tên đề tài chính dự kiến:
 
-> Stage-Wise Foundation Model Adaptation for Agricultural Product Recognition
+> Stage-Wise Foundation Model Adaptation for Agricultural Folder-Level Recognition
 
 ## 2. Nguồn bối cảnh
 
@@ -28,7 +28,7 @@ Nguồn công khai đã kiểm chứng:
 
 Nguồn trong repository nội bộ:
 
-- `README.md`, `retrieval/RETRIEVAL.md`, `main.py`, `utils/parser.py`, `utils/training.py`, `utils/dataloader.py`
+- `README.md`, `REPO_SPEC.md`, `main.py`, `utils/parser.py`, `utils/training.py`, `utils/dataloader.py`
 - Dataset root mới: `data/tlu-states`
 
 ## 3. Bối cảnh dữ liệu
@@ -81,25 +81,28 @@ Split này không đủ cho phân loại đầy đủ 30 thư mục raw. Cần m
 
 ## 4. Định nghĩa bài toán
 
-### Bài toán chính: Nhận dạng product
+### Bài toán chính: Nhận dạng class theo folder
 
-Cho ảnh nông sản, dự đoán category sản phẩm:
+Cho ảnh nông sản, dự đoán class thô theo tên folder:
+
+```text
+america_apple, china-potato, dalat-strawberry, ...
+```
+
+Đây là bài toán cốt lõi của Stage 1 vì quyết định hiện tại là coi mỗi folder
+trong `data/tlu-states/images` là một class độc lập. Model vì vậy dự đoán 30
+class.
+
+### Phân tích phụ: Nhóm product
+
+Product được tách từ tên folder:
 
 ```text
 apple, grape, orange, potato, strawberry
 ```
 
-Đây là bài toán cốt lõi vì khớp với yêu cầu: nhận dạng nông sản.
-
-### Bài toán phụ: Nhận dạng cặp origin-product
-
-Cho ảnh, dự đoán lớp ghép theo thư mục raw, ví dụ:
-
-```text
-america_apple, china-potato, dalat-strawberry
-```
-
-Bài toán này khó hơn và cho thấy model có nhận ra khác biệt tinh giữa origin/state và product hay không.
+Nhóm product dùng cho phân tích metric và ablation, không phải label train
+chính trong Stage 1.
 
 ### Bài toán tùy chọn: Nhận dạng origin/state
 
@@ -115,7 +118,7 @@ Bài toán này chỉ nên báo cáo sau khi đã chuẩn hóa nhãn, vì datase
 
 ### RQ1. So sánh mô hình
 
-CLIP-first, DINOv3 và hybrid foundation-model khác nhau thế nào so với baseline phân loại ảnh truyền thống cho bài toán nhận dạng nông sản?
+CLIP-first, DINOv3 và hybrid foundation-model khác nhau thế nào so với baseline phân loại ảnh truyền thống cho bài toán nhận dạng nông sản theo class folder?
 
 So sánh bắt buộc:
 
