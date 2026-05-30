@@ -99,13 +99,15 @@ class WeightedCELoss(nn.Module):
 class BalancedSoftmaxLoss(nn.Module):
     def __init__(self, cls_num_list):
         super().__init__()
-        cls_num_list = torch.from_numpy(np.array(cls_num_list)).float().cuda()
+        cls_num_list = torch.from_numpy(np.array(cls_num_list)).float()
         cls_prior = cls_num_list / sum(cls_num_list)
         self.log_prior = torch.log(cls_prior).unsqueeze(0)
         # self.min_prob = 1e-9
         # print(f'Use BalancedSoftmaxLoss, class_prior: {cls_prior}')
 
     def forward(self, logits, labels):
+        if self.log_prior.device != logits.device:
+            self.log_prior = self.log_prior.to(logits.device)
         adjusted_logits = logits + self.log_prior        
         label_loss = F.cross_entropy(adjusted_logits, labels)
 

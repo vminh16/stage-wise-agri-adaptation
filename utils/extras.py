@@ -77,7 +77,7 @@ def transform(n_px , mode='train'):
         ])
     else:
         return Compose([
-            Resize(n_px, interpolation=InterpolationMode.BICUBIC),
+            Resize(n_px, interpolation=Image.BICUBIC),
             CenterCrop(n_px),
             _convert_image_to_rgb,
             ToTensor(),

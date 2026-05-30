@@ -141,24 +141,21 @@ These can be recovered from the initial git commit if needed.
 
 The intended environment is named `swat`.
 
-Observed state on 2026-05-27:
+Observed state on 2026-05-28:
 
 - Conda lists `C:\Users\USER\anaconda3\envs\swat`.
-- The env currently has no `python.exe`.
-- `conda list -n swat` reports no installed packages.
-- `conda run -n swat python` falls through to the system Python at
-  `C:\Users\USER\AppData\Local\Programs\Python\Python311\python.exe`.
+- `conda run -n swat python` resolves to
+  `C:\Users\USER\anaconda3\envs\swat\python.exe`.
+- PyTorch 2.7.1+cu118 and torchvision 0.22.1+cu118 are installed.
+- CUDA is available in the `swat` environment.
+- OpenAI CLIP, OpenCLIP, pillow-heif, NumPy, scikit-learn, and Pillow are
+  installed.
 
-Therefore the env exists but is not initialized as a usable project Python
-environment yet.
-
-Recommended setup:
+Use this environment for all baseline and training commands:
 
 ```powershell
-conda activate swat
-conda install python=3.11 -y
-python -m pip install -U pip
-python -m pip install -r requirements.txt
+conda run -n swat python -m unittest discover -v
+conda run -n swat python experiments/clip_baseline_2stage.py --help
 ```
 
 ## 8. Current Research Direction

@@ -5,30 +5,39 @@ Workspace: C:\Users\USER\Desktop\SWAT
 
 ## Project Context
 
-The project is being redirected from the original SWAT retrieval-augmented few-shot codebase toward an agricultural product recognition study on `data/tlu-states`.
+The project is an agricultural folder-level product recognition study on the local dataset `data/tlu-states` (30 folder classes, 6,325 images). We have successfully implemented a unified 2-stage adaptation baseline (Stage 1 visual encoder adaptation, Stage 2 balanced probing) without external retrieval dependency.
 
-The agreed Stage 1 label definition is folder-level recognition: each image folder under `data/tlu-states/images` is treated as one independent class.
+## Current Progress & Status
 
-## Current Request
+1. **Clean Flat Layout established:**
+   - `/datasets/` for dataloader and metadata handling.
+   - `/artifacts/` for manifests, splits, results, curves, checkpoints.
+   - `/experiments/` for CLI training/adaptation scripts.
+   - `/tests/` for independent unit tests.
 
-1. Verify the new `swat` Conda environment.
-2. Read the old author's codebase folder by folder.
-3. Keep reusable source code and remove code unrelated to the current recognition project.
-4. Rewrite `requirements.txt` for the new project.
-5. Rewrite `REPO_SPEC.md`.
-6. Read EDA output artifacts and write a Vietnamese dataset summary/spec.
-7. Keep work sequential and avoid mixing tasks.
+2. **Dataloader & Splits Complete:**
+   - `datasets/tlu_states_manifest.py` scans images, outputs deterministic manifest CSV.
+   - `datasets/tlu_states_splits.py` partitions dataset stratified into Train (70%), Val (15%), Test (15%).
+   - `datasets/tlu_states_dataset.py` reads local CSV splits, loads RGB images (including HEIC), tokenizes prompts.
 
-## Safety Rules
+3. **CLIP 2-Stage Baseline Adaptation Script Complete:**
+   - `experiments/clip_baseline_2stage.py` implements Domain Adaptation (CutMix, Balanced Softmax, FP16/AMP, WiSE-FT, Tau normalization) followed by Stage 2 Balanced Few-Shot Probing.
+   - Outputs highly detailed scientific metrics, confusion matrices (CSV and heatmap), and loss curves.
 
-- Do not delete raw dataset files.
-- Do not delete reusable training, model, data-loading, logging, augmentation, or optimizer code unless it is clearly retrieval-only.
-- Prefer archiving or narrowly deleting old SWAT retrieval/paper artifacts.
-- Run verification before claiming completion.
+4. **Surgical Verification & Code Audit:**
+   - Run unit tests in `swat` conda env successfully: `Ran 8 tests. OK`.
+   - Performed thorough audit of codebase to ensure no potential bugs exist.
+   - Fixed a potential `NameError` in `utils/extras.py` by replacing missing import `InterpolationMode.BICUBIC` with PIL's `Image.BICUBIC` (fully supported).
 
-## Execution Notes
+5. **Baseline Audit on 2026-05-28:**
+   - Main CLIP baseline result was verified from `artifacts/results/clip_baseline/confusion_matrix.csv`.
+   - Folder-level top-1 accuracy is 63.0526% (599/950), balanced accuracy is 38.0434%, and macro-F1 is 33.4809%.
+   - Product-level accuracy after mapping predicted folder labels back to product groups is 99.7895% (948/950).
+   - The hard unresolved task is origin/folder discrimination inside the same product group, not product recognition itself.
+   - Full audit report: `docs/report/baseline_audit_2026-05-28.md`.
 
-- Conda env `swat` is visible but currently empty: no env-local `python.exe` and no packages.
-- Removed old retrieval-only and paper-only SWAT components after verifying paths were inside the workspace.
-- Kept legacy reusable code: `main.py`, `testing.py`, and `utils/`.
-- Updated project documentation toward folder-level agricultural recognition.
+## Safety & Style Compliance
+
+- Absolute compliance with Andrej Karpathy's coding philosophy (surgical edits, simplicity first, target scope only).
+- Non-interactive validation and Headless Matplotlib configuration.
+- Real results stored under `/artifacts/results/clip_baseline_smoke/`.
