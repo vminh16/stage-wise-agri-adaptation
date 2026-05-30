@@ -7,10 +7,22 @@ from datasets.tlu_states_manifest import (
     parse_folder_label,
     build_manifest,
     write_manifest,
-    IMAGE_EXTENSIONS
+    IMAGE_EXTENSIONS,
+    normalize_folder_name
 )
 
 class TestTluStatesManifest(unittest.TestCase):
+    def test_normalize_folder_name(self):
+        # Verify Chinese names mapping
+        self.assertEqual(normalize_folder_name("chinese_apple"), "china_apple")
+        self.assertEqual(normalize_folder_name("chinese-orange"), "china-orange")
+        # Verify Vietnamese names mapping
+        self.assertEqual(normalize_folder_name("vietnamese_grape"), "vietnam_grape")
+        self.assertEqual(normalize_folder_name("vietnamese-orange"), "vietnam-orange")
+        # Verify non-duplicate names remain unchanged
+        self.assertEqual(normalize_folder_name("america_apple"), "america_apple")
+        self.assertEqual(normalize_folder_name("china-potato"), "china-potato")
+
     def test_parse_folder_label_handles_dash_and_underscore(self):
         # Test folder parsing logic for various delimiters
         self.assertEqual(

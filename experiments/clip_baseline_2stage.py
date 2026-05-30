@@ -233,7 +233,7 @@ def main():
     parser.add_argument("--epochs", type=int, default=5, help="Number of training epochs in Stage 1 (smoke test = 5)")
     parser.add_argument("--stage2-epochs", type=int, default=10, help="Number of training epochs in Stage 2 Probing")
     parser.add_argument("--bsz", type=int, default=32, help="Batch size (reduce to 16 or 8 if GPU OOM occurs)")
-    parser.add_argument("--optim", type=str, default="AdamW", choices=["AdamW", "SGD"], help="Optimizer type")
+    parser.add_argument("--optim", type=str, default="AdamW", choices=["AdamW", "SGD", "Muon"], help="Optimizer type")
     parser.add_argument("--lr-backbone", type=float, default=1e-6, help="Learning rate for visual encoder in Stage 1")
     parser.add_argument("--lr-classifier", type=float, default=1e-4, help="Learning rate for classifier head")
     parser.add_argument("--wd", type=float, default=1e-2, help="Weight decay")
@@ -327,10 +327,22 @@ def main():
     for param in model.visual.parameters():
         param.requires_grad = True
         
+    # Setup parameter groups cleanly to exclude absolute positional embeddings and 1D parameters from Muon
+    visual_muon_params = []
+    visual_adamw_params = []
+    for name, param in model.visual.named_parameters():
+        if param.requires_grad:
+            # Exclude positional/class embeddings and 1D normalization weights/biases from Muon
+            if "positional_embedding" in name or "class_embedding" in name or param.ndim < 2:
+                visual_adamw_params.append(param)
+            else:
+                visual_muon_params.append(param)
+                
     # Setup optimizer and warmup scheduler using legacy helper
     params = [
-        {"params": model.visual.parameters(), "lr": args.lr_backbone},
-        {"params": classifier_head.parameters(), "lr": args.lr_classifier}
+        {"params": visual_muon_params, "lr": args.lr_backbone, "is_backbone": True},
+        {"params": visual_adamw_params, "lr": args.lr_backbone, "is_backbone": False},
+        {"params": classifier_head.parameters(), "lr": args.lr_classifier, "is_backbone": False}
     ]
     optimizer, scheduler, _ = set_optimizer(args, params, train_loader)
     

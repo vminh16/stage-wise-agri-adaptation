@@ -145,6 +145,17 @@ def get_optimizer(params, optim_type, wd,):
             param['weight_decay'] = wd
         return optim.AdamW(params)
 
+    elif optim_type == 'Muon':
+        for group in params:
+            is_backbone = group.get('is_backbone', False)
+            group['use_muon'] = is_backbone
+            group['momentum'] = 0.95
+            group['weight_decay'] = wd
+            group['ns_steps'] = 5
+            group['nesterov'] = True
+            group['adamw_betas'] = (0.9, 0.999)
+        return Muon(params)
+
 def get_warmup_scheduler(optimizer, scheduler, warmup_iter = 50, warmup_lr = 1e-6):
     return LinearWarmupScheduler(
         optimizer=optimizer,
@@ -204,5 +215,120 @@ class LinearWarmupScheduler(_BaseWarmupScheduler):
         return [
             lr * self.last_epoch / self.warmup_epoch for lr in self.base_lrs
         ]
+
+
+def zeropower_via_newtonschulz5(G, steps: int):
+    """
+    Newton-Schulz iteration to compute the zeroth power / orthogonalization of G.
+    """
+    assert G.ndim >= 2
+    a, b, c = (3.4445, -4.7750, 2.0315)
+    # Using float32 for maximum hardware compatibility and speed on older GPUs (like RTX 2050)
+    X = G.to(dtype=torch.float32)
+    if G.size(-2) > G.size(-1):
+        X = X.mT
+
+    # Ensure spectral norm is at most 1
+    X = X / (X.norm(dim=(-2, -1), keepdim=True) + 1e-7)
+    # Perform the NS iterations
+    for _ in range(steps):
+        A = X @ X.mT
+        B = b * A + c * A @ A
+        X = a * X + B @ X
+    
+    if G.size(-2) > G.size(-1):
+        X = X.mT
+    return X.to(dtype=G.dtype)
+
+
+def muon_update(grad, momentum, beta=0.95, ns_steps=5, nesterov=True):
+    """Update SGD-momentum out-of-place and orthogonalize via Newton-Schulz."""
+    momentum.lerp_(grad, 1 - beta)
+    update = grad.lerp(momentum, beta) if nesterov else momentum.clone()
+    if update.ndim > 2:
+        update = update.view(len(update), -1)
+    update = zeropower_via_newtonschulz5(update, steps=ns_steps)
+    update *= max(1, update.size(-2) / update.size(-1))**0.5
+    return update
+
+
+class Muon(torch.optim.Optimizer):
+    """
+    Muon optimizer (MomentUm Orthogonalized by Newton-schulz)
+    with integrated AdamW fallback for 1D parameters, embeddings, and biases.
+    """
+    def __init__(self, params, lr=1e-4, momentum=0.95, ns_steps=5, weight_decay=1e-2, nesterov=True, adamw_betas=(0.9, 0.999)):
+        defaults = dict(lr=lr, momentum=momentum, ns_steps=ns_steps, weight_decay=weight_decay, nesterov=nesterov, adamw_betas=adamw_betas)
+        super().__init__(params, defaults)
+
+    @torch.no_grad()
+    def step(self, closure=None):
+        loss = None
+        if closure is not None:
+            with torch.enable_grad():
+                loss = closure()
+
+        for group in self.param_groups:
+            lr = group['lr']
+            momentum_coeff = group['momentum']
+            ns_steps = group['ns_steps']
+            weight_decay = group['weight_decay']
+            nesterov = group['nesterov']
+            beta1, beta2 = group['adamw_betas']
+
+            for p in group['params']:
+                if p.grad is None:
+                    continue
+                grad = p.grad
+
+                state = self.state[p]
+                
+                # Apply Muon ONLY to 2D/4D weights (excluding biases and 1D norms)
+                if group.get('use_muon', False) and p.ndim >= 2:
+                    # --- Muon Step ---
+                    if 'momentum_buffer' not in state:
+                        state['momentum_buffer'] = torch.zeros_like(grad)
+                    
+                    buf = state['momentum_buffer']
+                    
+                    # Weight decay
+                    if weight_decay > 0:
+                        p.mul_(1 - lr * weight_decay)
+                        
+                    # Calculate Muon update
+                    update = muon_update(grad, buf, beta=momentum_coeff, ns_steps=ns_steps, nesterov=nesterov)
+                    
+                    if p.ndim == 4:
+                        update = update.view(p.shape)
+                        
+                    p.add_(update, alpha=-lr)
+                else:
+                    # --- AdamW Fallback Step ---
+                    if 'exp_avg' not in state:
+                        state['exp_avg'] = torch.zeros_like(p)
+                        state['exp_avg_sq'] = torch.zeros_like(p)
+                        state['step'] = 0
+                        
+                    exp_avg = state['exp_avg']
+                    exp_avg_sq = state['exp_avg_sq']
+                    state['step'] += 1
+                    
+                    # Weight decay
+                    if weight_decay > 0:
+                        p.mul_(1 - lr * weight_decay)
+                        
+                    bias_correction1 = 1 - beta1 ** state['step']
+                    bias_correction2 = 1 - beta2 ** state['step']
+                    
+                    # Decay running averages
+                    exp_avg.mul_(beta1).add_(grad, alpha=1 - beta1)
+                    exp_avg_sq.mul_(beta2).addcmul_(grad, grad, value=1 - beta2)
+                    
+                    denom = (exp_avg_sq.sqrt() / np.sqrt(bias_correction2)).add_(1e-8)
+                    step_size = lr / bias_correction1
+                    
+                    p.addcdiv_(exp_avg, denom, value=-step_size)
+                    
+        return loss
 
 

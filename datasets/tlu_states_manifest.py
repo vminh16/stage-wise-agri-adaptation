@@ -5,6 +5,21 @@ from pathlib import Path
 
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".webp", ".heic", ".heif"}
 
+def normalize_folder_name(folder_name):
+    """Normalize duplicate labels like chinese/china and vietnamese/vietnam."""
+    name = folder_name.lower()
+    # Normalize chinese to china
+    if name.startswith("chinese_"):
+        return "china_" + folder_name[8:]
+    elif name.startswith("chinese-"):
+        return "china-" + folder_name[8:]
+    # Normalize vietnamese to vietnam
+    if name.startswith("vietnamese_"):
+        return "vietnam_" + folder_name[11:]
+    elif name.startswith("vietnamese-"):
+        return "vietnam-" + folder_name[11:]
+    return folder_name
+
 def parse_folder_label(folder_name):
     """Parse a raw folder label into origin and product components."""
     if "-" in folder_name:
@@ -19,7 +34,7 @@ def parse_folder_label(folder_name):
 def build_manifest(images_root):
     """Scan images directory and build a list of image rows with class labels and metadata.
     
-    The classes (unique folders) are sorted alphabetically to assign deterministic class_ids.
+    The classes (unique folders) are normalized and sorted alphabetically to assign deterministic class_ids.
     """
     images_root = Path(images_root)
     if not images_root.exists():
@@ -28,16 +43,19 @@ def build_manifest(images_root):
     # Gather all subdirectories representing folder-level classes
     class_folders = sorted([p for p in images_root.iterdir() if p.is_dir()])
     
-    # Map raw folder names to deterministic class_id
-    label_to_id = {folder.name: i for i, folder in enumerate(class_folders)}
+    # Determine the unique normalized labels and sort them to assign deterministic class_ids
+    unique_normalized_labels = sorted(list(set(normalize_folder_name(p.name) for p in class_folders)))
+    
+    # Map normalized labels to deterministic class_id
+    label_to_id = {label: i for i, label in enumerate(unique_normalized_labels)}
 
     rows = []
     dataset_root = images_root.parent
 
     for folder in class_folders:
-        label = folder.name
-        class_id = label_to_id[label]
-        info = parse_folder_label(label)
+        normalized_label = normalize_folder_name(folder.name)
+        class_id = label_to_id[normalized_label]
+        info = parse_folder_label(normalized_label)
         
         # Scan for image files with valid extensions
         for item in sorted(folder.iterdir()):
@@ -50,7 +68,7 @@ def build_manifest(images_root):
                 
                 rows.append({
                     "path": str(rel_path).replace("\\", "/"),  # Normalize to POSIX path for cross-platform compatibility
-                    "label": label,
+                    "label": normalized_label,
                     "class_id": class_id,
                     "origin": info["origin"],
                     "product": info["product"],
