@@ -1,5 +1,6 @@
 import argparse
 import csv
+import hashlib
 import json
 import logging
 import os
@@ -40,13 +41,88 @@ except ImportError:
 # Ensure matplotlib runs headlessly to avoid GUI issues
 plt.switch_backend('agg')
 
-def set_seed(seed):
+def calculate_file_sha256(file_path, chunk_size=1024 * 1024):
+    """Calculate a file SHA-256 digest without loading it entirely into memory."""
+    digest = hashlib.sha256()
+    with open(file_path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(chunk_size), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+def ensure_output_dir(output_dir, allow_existing=False):
+    """Create one seed artifact directory while refusing accidental overwrite."""
+    output_dir = Path(output_dir)
+    if output_dir.exists() and any(output_dir.iterdir()) and not allow_existing:
+        raise FileExistsError(
+            f"Output directory already contains artifacts: {output_dir}. "
+            "Choose a new --output-dir or pass --allow-existing-output."
+        )
+    output_dir.mkdir(parents=True, exist_ok=True)
+    return output_dir
+
+def should_save_checkpoint(policy, stage):
+    """Return whether one checkpoint stage should be retained."""
+    policies = {
+        "none": set(),
+        "stage2": {"stage2"},
+        "both": {"stage1", "stage2"},
+    }
+    if policy not in policies:
+        raise ValueError(f"Unknown checkpoint policy: {policy}")
+    return stage in policies[policy]
+
+def build_split_provenance(split_metadata_path, train_csv, val_csv, test_csv):
+    """Snapshot split metadata and CSV hashes into each seed config."""
+    split_metadata_path = Path(split_metadata_path)
+    if not split_metadata_path.exists():
+        raise FileNotFoundError(f"Split metadata not found: {split_metadata_path}")
+
+    split_paths = {
+        "train": Path(train_csv),
+        "val": Path(val_csv),
+        "test": Path(test_csv),
+    }
+    for split_name, split_path in split_paths.items():
+        if not split_path.exists():
+            raise FileNotFoundError(f"{split_name} split CSV not found: {split_path}")
+
+    return {
+        "metadata_path": str(split_metadata_path),
+        "metadata_sha256": calculate_file_sha256(split_metadata_path),
+        "metadata": json.loads(split_metadata_path.read_text(encoding="utf-8")),
+        "split_files": {
+            split_name: str(split_path)
+            for split_name, split_path in split_paths.items()
+        },
+        "split_files_sha256": {
+            split_name: calculate_file_sha256(split_path)
+            for split_name, split_path in split_paths.items()
+        },
+    }
+
+def create_data_loader_generator(seed):
+    """Create a deterministically seeded PyTorch DataLoader generator."""
+    generator = torch.Generator()
+    generator.manual_seed(seed)
+    return generator
+
+def seed_worker(worker_id):
+    """Seed NumPy and Python RNGs from the DataLoader worker seed."""
+    del worker_id
+    worker_seed = torch.initial_seed() % 2**32
+    np.random.seed(worker_seed)
+    random.seed(worker_seed)
+
+def set_seed(seed, deterministic=True):
     """Set random seeds for reproducibility."""
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(seed)
+    torch.backends.cudnn.deterministic = deterministic
+    torch.backends.cudnn.benchmark = not deterministic
+    torch.use_deterministic_algorithms(deterministic, warn_only=True)
 
 def rand_bbox(size, lam):
     """Generate random bounding box for CutMix."""
@@ -223,11 +299,15 @@ def main():
     parser.add_argument("--train-csv", type=str, default="artifacts/splits/train.csv", help="Path to train split CSV")
     parser.add_argument("--val-csv", type=str, default="artifacts/splits/val.csv", help="Path to val split CSV")
     parser.add_argument("--test-csv", type=str, default="artifacts/splits/test.csv", help="Path to test split CSV")
+    parser.add_argument("--split-metadata", type=str, default="artifacts/splits/split_metadata.json", help="Split metadata JSON for reproducibility snapshot")
+    parser.add_argument("--checkpoint-policy", choices=["none", "stage2", "both"], default="both", help="Checkpoint retention policy")
+    parser.add_argument("--allow-existing-output", action="store_true", help="Allow writing into a non-empty output directory")
     
     # Model
     parser.add_argument("--model_cfg", type=str, default="vitb32_clip", help="CLIP visual backbone architecture configuration")
     parser.add_argument("--device", type=str, default="cuda" if torch.cuda.is_available() else "cpu", help="Device to run on")
     parser.add_argument("--amp", type=str2bool, default=True, help="Use Automatic Mixed Precision (AMP) to save VRAM and speed up")
+    parser.add_argument("--deterministic", type=str2bool, default=True, help="Enable deterministic PyTorch algorithms where available")
     
     # Hyperparameters
     parser.add_argument("--epochs", type=int, default=5, help="Number of training epochs in Stage 1 (smoke test = 5)")
@@ -253,17 +333,23 @@ def main():
     args = parser.parse_args()
     
     # 1. Initialization and Directories
-    set_seed(args.seed)
-    output_path = Path(args.output_dir)
-    output_path.mkdir(parents=True, exist_ok=True)
+    set_seed(args.seed, deterministic=args.deterministic)
+    output_path = ensure_output_dir(args.output_dir, allow_existing=args.allow_existing_output)
     
     # Configure logger
     logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
     logger = logging.getLogger("CLIP_Baseline")
     
     # Save training configs as artifact
+    config = vars(args).copy()
+    config["split_provenance"] = build_split_provenance(
+        split_metadata_path=args.split_metadata,
+        train_csv=args.train_csv,
+        val_csv=args.val_csv,
+        test_csv=args.test_csv,
+    )
     with open(output_path / "config.json", "w") as f:
-        json.dump(vars(args), f, indent=4)
+        json.dump(config, f, indent=4)
         
     print(f"Configurations saved to: {output_path / 'config.json'}")
     print(f"Running on device: {args.device} (AMP={args.amp})")
@@ -307,9 +393,9 @@ def main():
     val_dataset = TluStatesDataset(args.root, args.val_csv, preprocess=preprocess, tokenized_text_prompts=tokenized_prompts)
     test_dataset = TluStatesDataset(args.root, args.test_csv, preprocess=preprocess, tokenized_text_prompts=tokenized_prompts)
     
-    train_loader = DataLoader(train_dataset, batch_size=args.bsz, shuffle=True, drop_last=True, num_workers=2, pin_memory=True)
-    val_loader = DataLoader(val_dataset, batch_size=64, shuffle=False, drop_last=False, num_workers=2, pin_memory=True)
-    test_loader = DataLoader(test_dataset, batch_size=64, shuffle=False, drop_last=False, num_workers=2, pin_memory=True)
+    train_loader = DataLoader(train_dataset, batch_size=args.bsz, shuffle=True, drop_last=True, num_workers=2, pin_memory=True, worker_init_fn=seed_worker, generator=create_data_loader_generator(args.seed))
+    val_loader = DataLoader(val_dataset, batch_size=64, shuffle=False, drop_last=False, num_workers=2, pin_memory=True, worker_init_fn=seed_worker, generator=create_data_loader_generator(args.seed + 1))
+    test_loader = DataLoader(test_dataset, batch_size=64, shuffle=False, drop_last=False, num_workers=2, pin_memory=True, worker_init_fn=seed_worker, generator=create_data_loader_generator(args.seed + 2))
     
     # --- PHASE 0: Zero-Shot Baseline ---
     print("\n--- PHASE 0: CLIP Zero-Shot Baseline (Sanity Check) ---")
@@ -494,13 +580,16 @@ def main():
         )
         print("Tau Normalization completed.")
         
-    # Save Stage 1 Model checkpoint
-    torch.save({
-        "clip": model.state_dict(),
-        "head": classifier_head.state_dict(),
-        "val_acc": best_val_acc
-    }, output_path / "stage1_model.pth")
-    print(f"Stage 1 checkpoint saved to: {output_path / 'stage1_model.pth'}")
+    # Save Stage 1 Model checkpoint when requested.
+    if should_save_checkpoint(args.checkpoint_policy, "stage1"):
+        torch.save({
+            "clip": model.state_dict(),
+            "head": classifier_head.state_dict(),
+            "val_acc": best_val_acc
+        }, output_path / "stage1_model.pth")
+        print(f"Stage 1 checkpoint saved to: {output_path / 'stage1_model.pth'}")
+    else:
+        print("Stage 1 checkpoint skipped by checkpoint policy.")
     
     # Evaluate Stage 1 on test split
     stage1_acc, stage1_cm = evaluate(model, classifier_head, test_loader, args.device, args.amp)
@@ -520,7 +609,7 @@ def main():
     # 2. Extract perfectly balanced few-shot training subset (default: 16-shot)
     print(f"Extracting perfectly balanced {args.shots}-shot subset per class from training set...")
     balanced_subset = select_balanced_subset(train_dataset, shots=args.shots, seed=args.seed)
-    balanced_loader = DataLoader(balanced_subset, batch_size=args.bsz, shuffle=True, drop_last=False, num_workers=2, pin_memory=True)
+    balanced_loader = DataLoader(balanced_subset, batch_size=args.bsz, shuffle=True, drop_last=False, num_workers=2, pin_memory=True, worker_init_fn=seed_worker, generator=create_data_loader_generator(args.seed + 3))
     print(f"Balanced training subset has {len(balanced_subset)} samples ({args.shots} samples per class for {num_classes} classes).")
     
     # 3. Re-initialize Linear Probing head (zero bias)
@@ -582,22 +671,31 @@ def main():
     print(f"Stage 2 Probing Completed. Best Val Accuracy: {round(best_stage2_val_acc, 3)}%")
     probing_head.load_state_dict(best_stage2_head_weights)
     
-    # Save Stage 2 Model checkpoint
-    torch.save({
-        "clip": model.state_dict(),
-        "head": probing_head.state_dict(),
-        "val_acc": best_stage2_val_acc
-    }, output_path / "stage2_model.pth")
-    print(f"Stage 2 checkpoint saved to: {output_path / 'stage2_model.pth'}")
+    # Save Stage 2 Model checkpoint when requested.
+    if should_save_checkpoint(args.checkpoint_policy, "stage2"):
+        torch.save({
+            "clip": model.state_dict(),
+            "head": probing_head.state_dict(),
+            "val_acc": best_stage2_val_acc
+        }, output_path / "stage2_model.pth")
+        print(f"Stage 2 checkpoint saved to: {output_path / 'stage2_model.pth'}")
+    else:
+        print("Stage 2 checkpoint skipped by checkpoint policy.")
     
     # --- PHASE 3: Final Test Evaluation ---
     print("\n--- PHASE 3: Final Evaluation on Test Split ---")
+    if args.device.startswith("cuda"):
+        torch.cuda.synchronize()
+        torch.cuda.reset_peak_memory_stats()
     start_time = time.time()
     test_acc, test_cm = evaluate(model, probing_head, test_loader, args.device, args.amp)
+    if args.device.startswith("cuda"):
+        torch.cuda.synchronize()
     end_time = time.time()
     
     # Calculate latency
     latency = ((end_time - start_time) / len(test_dataset)) * 1000  # ms/image
+    peak_vram_mb = torch.cuda.max_memory_allocated() / (1024**2) if args.device.startswith("cuda") else None
     
     # Calculate detailed scores
     final_metrics = calculate_scores(test_cm)
@@ -607,6 +705,8 @@ def main():
     print(f"Final Test Balanced Accuracy: {round(final_metrics['avg_class_accuracy'], 3)}%")
     print(f"Final Test Macro-F1: {round(final_macro_f1, 3)}%")
     print(f"Inference Latency: {round(latency, 2)} ms/image")
+    if peak_vram_mb is not None:
+        print(f"Inference Peak VRAM: {round(peak_vram_mb, 2)} MB")
     
     # Save per-class F1 / Recall scores
     save_metrics = {
@@ -614,6 +714,8 @@ def main():
         "balanced_accuracy": final_metrics['avg_class_accuracy'],
         "macro_f1": final_macro_f1,
         "inference_latency_ms": latency,
+        "inference_latency_scope": "full_test_loader_wall_clock_with_cuda_sync",
+        "inference_peak_vram_mb": peak_vram_mb,
         "zero_shot_accuracy": zs_acc,
         "zero_shot_balanced_accuracy": zs_metrics['avg_class_accuracy'],
         "zero_shot_macro_f1": zs_macro_f1,

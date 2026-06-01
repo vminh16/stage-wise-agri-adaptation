@@ -1,6 +1,6 @@
 # REPO SPEC - Agri Recognition From SWAT
 
-Updated: 2026-05-27
+Updated: 2026-05-31
 
 ## 1. Current Project Context
 
@@ -26,15 +26,17 @@ The research requirement from the instructor is interpreted as:
 
 ## 2. Final Stage 1 Task Definition
 
-The Stage 1 task is folder-level image classification.
+The Stage 1 task is canonical origin-product image classification.
 
-Each folder under:
+The 30 raw folders under:
 
 ```text
 data/tlu-states/images
 ```
 
-is one independent class. The main classifier therefore predicts 30 classes.
+are retained as provenance metadata. Six semantic alias pairs such as
+`china_apple` and `chinese_apple` contain overlapping image content and are
+merged. The main classifier predicts 24 canonical classes.
 
 Product-level groupings such as `apple`, `grape`, `orange`, `potato`, and
 `strawberry` are not the main labels. They are retained as metadata for error
@@ -48,13 +50,24 @@ EDA artifacts are stored in:
 research/agri_recognition/eda/outputs
 ```
 
-Current verified counts:
+Current verified source counts:
 
-- folder-level classes: 30
+- raw folders: 30
+- canonical classes: 24
 - image files: 6,325
 - XML annotation files: 5,410
 - total files under dataset root: 14,447
 - product groups: 5
+
+Paper-v1 split counts after exact deduplication and conservative perceptual
+grouping:
+
+- train: 4,115
+- validation: 881
+- test: 881
+- SHA-256 overlap across splits: 0
+- same-label dHash distance `<= 1` pairs crossing splits: 0
+- excluded SHA-256 label-conflict groups: 1
 
 Product image counts:
 
@@ -71,8 +84,7 @@ Important dataset risks:
 - Class imbalance is large. The smallest folder has 43 images and the largest
   folder has 1,501 images.
 - There are naming variants such as `china_*` versus `chinese_*`, and
-  `vietnam_*` versus `vietnamese_*`. Stage 1 keeps them as separate labels, but
-  this must be discussed in analysis.
+  `vietnam_*` versus `vietnamese_*`. Stage 1 canonicalizes these aliases.
 - Existing `train_pairs.txt`, `val_pairs.txt`, and `test_pairs.txt` only cover
   five potato/strawberry pairs and are not suitable as the final 30-class split.
 - XML annotations are incomplete across folders. They are useful for later crop
@@ -91,6 +103,10 @@ Important dataset risks:
 |-- config.yml
 |-- main.py
 |-- testing.py
+|-- datasets/
+|-- experiments/
+|-- artifacts/splits/     # paper-v1 split metadata and CSV files
+|-- docs/report/
 |-- utils/
 |-- research/agri_recognition/
 |-- docs/superpowers/
@@ -158,24 +174,35 @@ conda run -n swat python -m unittest discover -v
 conda run -n swat python experiments/clip_baseline_2stage.py --help
 ```
 
-## 8. Current Research Direction
+## 8. Current Baseline Harness
 
-Stage 1 should implement the following pipeline:
+The focused Stage 1 implementation is now available in:
 
-1. Build a manifest from `data/tlu-states/images`, with columns:
-   `path`, `label`, `class_id`, `origin`, `product`, `extension`.
-2. Generate stratified train/val/test splits over the 30 folder labels.
-3. Run CLIP/OpenCLIP zero-shot recognition using prompts derived from folder
-   labels.
-4. Run CLIP/OpenCLIP linear probing or classifier-head training.
-5. Fine-tune visual encoder with AdamW after the baseline is stable.
-6. Report top-1 accuracy, macro-F1, balanced accuracy, per-class recall, and
-   confusion matrix.
-7. Use product and origin metadata for secondary analysis.
+```text
+datasets/tlu_states_manifest.py
+datasets/tlu_states_splits.py
+experiments/clip_baseline_2stage.py
+experiments/run_multi_seeds.py
+```
+
+The harness:
+
+1. builds a content-aware manifest and paper-v1 split;
+2. runs CLIP zero-shot recognition;
+3. runs visual encoder fine-tuning and balanced few-shot probing;
+4. compares AdamW with the repository's custom Muon implementation;
+5. reports top-1 accuracy, macro-F1, balanced accuracy, per-class recall, and
+   confusion matrices;
+6. records split hashes, split metadata, Git state, runtime metadata, config,
+   one log per seed, and a strict statistical summary;
+7. refuses accidental overwrite and supports provenance-checked resume;
+8. supports metrics-only comparison sweeps to conserve disk space.
 
 ## 9. Next Implementation Boundary
 
-The next code should not start from old `main.py` directly. A cleaner path is:
+Run the paper-v1 CLIP AdamW and custom Muon baselines before adding new model
+families. The next research code should not start from old `main.py` directly.
+A cleaner extension path is:
 
 ```text
 research/agri_recognition/
@@ -186,5 +213,12 @@ research/agri_recognition/
 `-- evaluation/
 ```
 
-The old SWAT code should be used as reference only. This avoids importing
-retrieval assumptions into the agricultural recognition paper.
+The old SWAT code remains reference material only. After the baseline rerun,
+add controlled ablations, DINOv3, CLIP-DINO hybrid experiments, and a separate
+deployment latency benchmark.
+
+Run instructions are documented in:
+
+```text
+docs/report/paper_v1_experiment_runbook_2026-05-31.md
+```

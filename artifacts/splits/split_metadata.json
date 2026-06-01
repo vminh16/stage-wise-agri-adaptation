@@ -1,0 +1,134 @@
+{
+  "manifest_path": "artifacts\\tlu_states_manifest.csv",
+  "manifest_sha256": "673863da4508ce115f586680a452093a99fcf34d9d3ee828910da6a146db0430",
+  "seed": 42,
+  "ratios": {
+    "train": 0.7,
+    "val": 0.15,
+    "test": 0.15
+  },
+  "original_rows": 6325,
+  "unique_content_groups": 5878,
+  "same_label_duplicate_rows_collapsed": 446,
+  "label_conflict_groups_excluded": 1,
+  "label_conflict_rows_excluded": 2,
+  "eligible_unique_rows": 5877,
+  "excluded_label_conflicts": [
+    {
+      "content_sha256": "6a6a9819c8b0311e0bdd4c6669d22a6915e724cdbcbce0760036610e40f242fd",
+      "labels": [
+        "japan_apple",
+        "newzealand_apple"
+      ],
+      "paths": [
+        "images/japan_apple/z4533197775235_8c7bbdbe5784fcc1786626441658643a.jpg",
+        "images/newzealand_apple/z4533483099342_bc344a1380242ae95e540184fc460741.jpg"
+      ]
+    }
+  ],
+  "perceptual_hamming_threshold": 1,
+  "perceptual_groups": 4973,
+  "perceptual_groups_with_multiple_rows": 264,
+  "perceptual_grouped_rows": 1168,
+  "largest_perceptual_group": 58,
+  "split_rows": {
+    "train": 4115,
+    "val": 881,
+    "test": 881
+  },
+  "split_class_counts": {
+    "train": {
+      "america_apple": 267,
+      "america_grape": 175,
+      "america_orange": 56,
+      "australia_orange": 29,
+      "china-potato": 122,
+      "china-strawberry": 90,
+      "china_apple": 45,
+      "china_grape": 34,
+      "china_orange": 35,
+      "dalat-potato": 413,
+      "dalat-strawberry": 117,
+      "japan_apple": 264,
+      "japan_grape": 99,
+      "japan_orange": 131,
+      "korea_grape": 193,
+      "korea_orange": 35,
+      "netherlands_apple": 68,
+      "newzealand_apple": 459,
+      "other-potato": 1051,
+      "southafrica_apple": 76,
+      "southafrica_grape": 103,
+      "vietnam_apple": 34,
+      "vietnam_grape": 178,
+      "vietnam_orange": 41
+    },
+    "val": {
+      "america_apple": 57,
+      "america_grape": 38,
+      "america_orange": 12,
+      "australia_orange": 6,
+      "china-potato": 26,
+      "china-strawberry": 19,
+      "china_apple": 9,
+      "china_grape": 8,
+      "china_orange": 7,
+      "dalat-potato": 89,
+      "dalat-strawberry": 25,
+      "japan_apple": 57,
+      "japan_grape": 21,
+      "japan_orange": 28,
+      "korea_grape": 41,
+      "korea_orange": 7,
+      "netherlands_apple": 15,
+      "newzealand_apple": 98,
+      "other-potato": 225,
+      "southafrica_apple": 17,
+      "southafrica_grape": 22,
+      "vietnam_apple": 7,
+      "vietnam_grape": 38,
+      "vietnam_orange": 9
+    },
+    "test": {
+      "america_apple": 57,
+      "america_grape": 37,
+      "america_orange": 12,
+      "australia_orange": 6,
+      "china-potato": 26,
+      "china-strawberry": 19,
+      "china_apple": 10,
+      "china_grape": 7,
+      "china_orange": 8,
+      "dalat-potato": 88,
+      "dalat-strawberry": 25,
+      "japan_apple": 57,
+      "japan_grape": 21,
+      "japan_orange": 28,
+      "korea_grape": 41,
+      "korea_orange": 8,
+      "netherlands_apple": 15,
+      "newzealand_apple": 98,
+      "other-potato": 225,
+      "southafrica_apple": 16,
+      "southafrica_grape": 22,
+      "vietnam_apple": 8,
+      "vietnam_grape": 38,
+      "vietnam_orange": 9
+    }
+  },
+  "path_overlap": {
+    "train_val": 0,
+    "train_test": 0,
+    "val_test": 0
+  },
+  "content_hash_overlap": {
+    "train_val": 0,
+    "train_test": 0,
+    "val_test": 0
+  },
+  "perceptual_group_overlap": {
+    "train_val": 0,
+    "train_test": 0,
+    "val_test": 0
+  }
+}

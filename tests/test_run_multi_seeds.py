@@ -3,7 +3,12 @@ import tempfile
 import json
 from pathlib import Path
 
-from experiments.run_multi_seeds import calculate_mean_std, aggregate_seed_results
+from experiments.run_multi_seeds import (
+    aggregate_seed_results,
+    build_experiment_manifest,
+    calculate_mean_std,
+    prepare_output_dir,
+)
 
 class TestRunMultiSeeds(unittest.TestCase):
     def test_calculate_mean_std(self):
@@ -53,12 +58,64 @@ class TestRunMultiSeeds(unittest.TestCase):
             self.assertAlmostEqual(summary["macro_f1"]["mean"], 35.0)
             
             # Verify the output summary file was written correctly
-            summary_file = tmp_root / "summary_5_seeds.json"
+            summary_file = tmp_root / "summary_2_seeds.json"
             self.assertTrue(summary_file.exists())
             
             with open(summary_file, "r") as f:
                 saved_summary = json.load(f)
             self.assertAlmostEqual(saved_summary["overall_accuracy"]["mean"], 65.0)
+            self.assertEqual(saved_summary["_metadata"]["requested_seeds"], seeds)
+            self.assertEqual(saved_summary["_metadata"]["completed_seeds"], seeds)
+
+    def test_aggregate_seed_results_fails_if_a_seed_metric_is_missing(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_root = Path(tmp_dir)
+            (tmp_root / "seed_42").mkdir()
+
+            with self.assertRaisesRegex(FileNotFoundError, "seed 42"):
+                aggregate_seed_results(tmp_root, [42])
+
+    def test_prepare_output_dir_refuses_to_overwrite_existing_artifacts(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            output_dir = Path(tmp_dir) / "existing"
+            output_dir.mkdir()
+            (output_dir / "metrics.json").write_text("{}", encoding="utf-8")
+
+            with self.assertRaisesRegex(FileExistsError, "already contains artifacts"):
+                prepare_output_dir(output_dir, resume=False)
+
+            prepare_output_dir(output_dir, resume=True)
+
+    def test_build_experiment_manifest_snapshots_split_provenance(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_root = Path(tmp_dir)
+            split_metadata_path = tmp_root / "split_metadata.json"
+            split_metadata_path.write_text(
+                json.dumps({"manifest_sha256": "manifest-hash", "seed": 42}),
+                encoding="utf-8",
+            )
+            split_paths = {}
+            for split_name in ["train", "val", "test"]:
+                split_path = tmp_root / f"{split_name}.csv"
+                split_path.write_text(f"{split_name}\n", encoding="utf-8")
+                split_paths[split_name] = split_path
+
+            manifest = build_experiment_manifest(
+                script="experiments/clip_baseline_2stage.py",
+                seeds=[42, 43],
+                extra_args=["--optim", "AdamW"],
+                checkpoint_policy="none",
+                split_metadata_path=split_metadata_path,
+                split_paths=split_paths,
+            )
+
+            self.assertEqual(manifest["seeds"], [42, 43])
+            self.assertEqual(manifest["checkpoint_policy"], "none")
+            self.assertEqual(manifest["split_provenance"]["metadata"]["manifest_sha256"], "manifest-hash")
+            self.assertEqual(
+                sorted(manifest["split_provenance"]["split_files_sha256"]),
+                ["test", "train", "val"],
+            )
 
 if __name__ == "__main__":
     unittest.main()
