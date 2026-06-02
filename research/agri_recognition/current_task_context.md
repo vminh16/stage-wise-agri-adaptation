@@ -94,3 +94,58 @@ Operational guide:
 ```text
 docs/report/paper_v1_experiment_runbook_2026-05-31.md
 ```
+
+## Active Execution Context: Paper-v1 CLIP Baseline Analysis
+
+Date: 2026-06-02
+
+Current analysis scope:
+
+1. audit the completed leakage-clean AdamW and custom Muon five-seed batches;
+2. independently recompute metrics from confusion matrices;
+3. verify that both optimizer batches share identical split provenance and
+   comparable training arguments;
+4. calculate paired seed differences and confidence intervals;
+5. identify class-level gains and regressions;
+6. separate measured evidence from claims that still require ablation;
+7. define the next sequential CLIP experiment plan before adding DINOv3.
+
+## Persistent Implementation Rules: DINOv3 Baseline
+
+Date: 2026-06-02
+
+Apply these rules to all DINOv3 work:
+
+1. Think through and document the design before writing implementation code.
+2. Wait for explicit user approval of the DINOv3 design before coding.
+3. Prefer the smallest implementation that is correct and sufficient for the
+   scientific experiment.
+4. Do not add speculative abstractions, generic frameworks, or unrelated
+   features.
+5. Keep modules focused, with clear responsibilities and explicit artifact
+   boundaries.
+6. Reuse the verified paper-v1 split, provenance harness, metrics, and
+   two-stage recognition protocol where they remain technically valid.
+7. Adapt the training pipeline to the local GPU and disk constraints before
+   increasing model size or experiment breadth.
+8. Compare AdamW and Muon under controlled, provenance-matched conditions.
+9. Add only the tests needed to prove model loading, parameter grouping,
+   artifact isolation, and the intended two-stage behavior.
+10. Keep DINOv3 baseline work separate from later CLIP-DINO hybrid work.
+
+## Active Execution Context: DINOv3 Research Specification
+
+Date: 2026-06-02
+
+Current scope:
+
+1. write the DINOv3 research specification before implementation;
+2. distinguish the original SWAT method from the proposed retrieval-free
+   agricultural recognition adaptation;
+3. define the DINOv3 frozen linear probe and the project-specific two-stage
+   recognition pipeline;
+4. define the controlled AdamW versus Muon comparison;
+5. define when a validated DINOv3 configuration becomes the ablation anchor;
+6. write an implementation plan for user review;
+7. do not write DINOv3 implementation code or launch full training until the
+   user approves the implementation plan.
