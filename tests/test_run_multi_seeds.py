@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 from experiments.run_multi_seeds import (
+    METRIC_SCHEMAS,
     aggregate_seed_results,
     build_experiment_manifest,
     calculate_mean_std,
@@ -75,6 +76,42 @@ class TestRunMultiSeeds(unittest.TestCase):
             with self.assertRaisesRegex(FileNotFoundError, "seed 42"):
                 aggregate_seed_results(tmp_root, [42])
 
+    def test_aggregate_seed_results_supports_dinov3_schema(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_root = Path(tmp_dir)
+            seed_dir = tmp_root / "seed_42"
+            seed_dir.mkdir()
+            metrics = {
+                "overall_accuracy": 70.0,
+                "balanced_accuracy": 60.0,
+                "macro_f1": 55.0,
+                "linear_probe_accuracy": 50.0,
+                "linear_probe_balanced_accuracy": 40.0,
+                "linear_probe_macro_f1": 35.0,
+                "stage1_accuracy": 65.0,
+                "stage1_balanced_accuracy": 52.0,
+                "stage1_macro_f1": 48.0,
+            }
+            (seed_dir / "metrics.json").write_text(
+                json.dumps(metrics),
+                encoding="utf-8",
+            )
+
+            summary = aggregate_seed_results(
+                tmp_root,
+                [42],
+                metric_schema="dinov3",
+            )
+
+            self.assertEqual(
+                METRIC_SCHEMAS["dinov3"][3],
+                "linear_probe_accuracy",
+            )
+            self.assertEqual(
+                summary["linear_probe_accuracy"]["mean"],
+                50.0,
+            )
+
     def test_prepare_output_dir_refuses_to_overwrite_existing_artifacts(self):
         with tempfile.TemporaryDirectory() as tmp_dir:
             output_dir = Path(tmp_dir) / "existing"
@@ -111,6 +148,7 @@ class TestRunMultiSeeds(unittest.TestCase):
 
             self.assertEqual(manifest["seeds"], [42, 43])
             self.assertEqual(manifest["checkpoint_policy"], "none")
+            self.assertEqual(manifest["metric_schema"], "clip")
             self.assertEqual(manifest["split_provenance"]["metadata"]["manifest_sha256"], "manifest-hash")
             self.assertEqual(
                 sorted(manifest["split_provenance"]["split_files_sha256"]),

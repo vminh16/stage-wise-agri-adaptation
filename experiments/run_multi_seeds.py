@@ -1,6 +1,7 @@
 import argparse
 import hashlib
 import json
+import os
 import platform
 import subprocess
 import sys
@@ -10,17 +11,46 @@ from pathlib import Path
 import numpy as np
 
 
-METRIC_KEYS = [
-    "overall_accuracy",
-    "balanced_accuracy",
-    "macro_f1",
-    "zero_shot_accuracy",
-    "zero_shot_balanced_accuracy",
-    "zero_shot_macro_f1",
-    "stage1_accuracy",
-    "stage1_balanced_accuracy",
-    "stage1_macro_f1",
-]
+os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
+
+
+METRIC_SCHEMAS = {
+    "clip": [
+        "overall_accuracy",
+        "balanced_accuracy",
+        "macro_f1",
+        "zero_shot_accuracy",
+        "zero_shot_balanced_accuracy",
+        "zero_shot_macro_f1",
+        "stage1_accuracy",
+        "stage1_balanced_accuracy",
+        "stage1_macro_f1",
+    ],
+    "dinov3": [
+        "overall_accuracy",
+        "balanced_accuracy",
+        "macro_f1",
+        "linear_probe_accuracy",
+        "linear_probe_balanced_accuracy",
+        "linear_probe_macro_f1",
+        "stage1_accuracy",
+        "stage1_balanced_accuracy",
+        "stage1_macro_f1",
+    ],
+}
+
+SUMMARY_ROWS = {
+    "clip": [
+        ("Phase 0: CLIP Zero-Shot", "zero_shot"),
+        ("Phase 1: Stage 1 Fine-Tuned", "stage1"),
+        ("Phase 2: Stage 2 Probed", "overall"),
+    ],
+    "dinov3": [
+        ("Phase 0: DINOv3 Frozen Probe", "linear_probe"),
+        ("Phase 1: Stage 1 Fine-Tuned", "stage1"),
+        ("Phase 2: Stage 2 Probed", "overall"),
+    ],
+}
 
 
 def calculate_mean_std(values):
@@ -106,6 +136,7 @@ def build_experiment_manifest(
     checkpoint_policy,
     split_metadata_path,
     split_paths,
+    metric_schema="clip",
 ):
     """Build a reproducibility manifest for one multi-seed experiment."""
     split_metadata_path = Path(split_metadata_path)
@@ -127,6 +158,7 @@ def build_experiment_manifest(
         "seeds": list(seeds),
         "extra_args": list(extra_args),
         "checkpoint_policy": checkpoint_policy,
+        "metric_schema": metric_schema,
         "split_provenance": {
             "metadata_path": str(split_metadata_path),
             "metadata_sha256": calculate_file_sha256(split_metadata_path),
@@ -155,7 +187,14 @@ def write_experiment_manifest(output_dir, manifest, resume=False):
         if not manifest_path.exists():
             raise FileNotFoundError(f"Cannot resume without {manifest_path}")
         existing = json.loads(manifest_path.read_text(encoding="utf-8"))
-        comparable_keys = ["script", "seeds", "extra_args", "checkpoint_policy", "split_provenance"]
+        comparable_keys = [
+            "script",
+            "seeds",
+            "extra_args",
+            "checkpoint_policy",
+            "metric_schema",
+            "split_provenance",
+        ]
         for key in comparable_keys:
             if existing.get(key) != manifest.get(key):
                 raise ValueError(f"Cannot resume: experiment provenance changed for {key}")
@@ -169,10 +208,11 @@ def write_experiment_manifest(output_dir, manifest, resume=False):
     return manifest_path
 
 
-def aggregate_seed_results(output_dir, seeds):
+def aggregate_seed_results(output_dir, seeds, metric_schema="clip"):
     """Aggregate metrics only when every requested seed is complete."""
     output_dir = Path(output_dir)
-    collected = {metric_key: [] for metric_key in METRIC_KEYS}
+    metric_keys = METRIC_SCHEMAS[metric_schema]
+    collected = {metric_key: [] for metric_key in metric_keys}
 
     for seed in seeds:
         seed_file = output_dir / f"seed_{seed}" / "metrics.json"
@@ -180,7 +220,7 @@ def aggregate_seed_results(output_dir, seeds):
             raise FileNotFoundError(f"Metrics file not found for seed {seed}: {seed_file}")
 
         data = json.loads(seed_file.read_text(encoding="utf-8"))
-        for metric_key in METRIC_KEYS:
+        for metric_key in metric_keys:
             if metric_key not in data:
                 raise KeyError(f"Metric {metric_key!r} missing for seed {seed}: {seed_file}")
             collected[metric_key].append(data[metric_key])
@@ -269,7 +309,7 @@ def run_seed(script, output_dir, seed, extra_args, checkpoint_policy, split_meta
     return metrics_path
 
 
-def print_summary_table(summary):
+def print_summary_table(summary, metric_schema="clip"):
     """Print a compact human-readable result table."""
     print("\n" + "=" * 105)
     print(" " * 24 + "MULTI-SEED EXPERIMENT SUMMARY")
@@ -277,12 +317,10 @@ def print_summary_table(summary):
     print(f"{'Phase / Model Phase':<35} | {'Top-1 Accuracy (%)':<20} | {'Balanced Accuracy (%)':<20} | {'Macro-F1 (%)':<20}")
     print("-" * 105)
 
-    rows = [
-        ("Phase 0: CLIP Zero-Shot Baseline", "zero_shot_accuracy", "zero_shot_balanced_accuracy", "zero_shot_macro_f1"),
-        ("Phase 1: Stage 1 Fine-Tuned", "stage1_accuracy", "stage1_balanced_accuracy", "stage1_macro_f1"),
-        ("Phase 2: Stage 2 Probed", "overall_accuracy", "balanced_accuracy", "macro_f1"),
-    ]
-    for label, accuracy_key, balanced_key, f1_key in rows:
+    for label, prefix in SUMMARY_ROWS[metric_schema]:
+        accuracy_key = f"{prefix}_accuracy" if prefix != "overall" else "overall_accuracy"
+        balanced_key = f"{prefix}_balanced_accuracy" if prefix != "overall" else "balanced_accuracy"
+        f1_key = f"{prefix}_macro_f1" if prefix != "overall" else "macro_f1"
         accuracy = f"{summary[accuracy_key]['mean']:.2f}% ± {summary[accuracy_key]['std']:.2f}%"
         balanced = f"{summary[balanced_key]['mean']:.2f}% ± {summary[balanced_key]['std']:.2f}%"
         macro_f1 = f"{summary[f1_key]['mean']:.2f}% ± {summary[f1_key]['std']:.2f}%"
@@ -301,6 +339,7 @@ def main():
     parser.add_argument("--val-csv", type=str, default="artifacts/splits/val.csv", help="Validation split CSV")
     parser.add_argument("--test-csv", type=str, default="artifacts/splits/test.csv", help="Test split CSV")
     parser.add_argument("--resume", action="store_true", help="Resume only if experiment provenance is unchanged")
+    parser.add_argument("--metric-schema", choices=sorted(METRIC_SCHEMAS), default="clip", help="Metric contract produced by the training script")
     args, extra_args = parser.parse_known_args()
 
     output_dir = prepare_output_dir(args.output_dir, resume=args.resume)
@@ -316,6 +355,7 @@ def main():
         checkpoint_policy=args.checkpoint_policy,
         split_metadata_path=args.split_metadata,
         split_paths=split_paths,
+        metric_schema=args.metric_schema,
     )
     write_experiment_manifest(output_dir, manifest, resume=args.resume)
 
@@ -346,8 +386,8 @@ def main():
         )
         print(f"Seed {seed} completed: {seed_output_dir}")
 
-    summary = aggregate_seed_results(output_dir, args.seeds)
-    print_summary_table(summary)
+    summary = aggregate_seed_results(output_dir, args.seeds, metric_schema=args.metric_schema)
+    print_summary_table(summary, metric_schema=args.metric_schema)
 
 
 if __name__ == "__main__":
