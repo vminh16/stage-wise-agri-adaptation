@@ -260,3 +260,7 @@ cython_debug/
 #docs 
 docs/superpowers
 research
+
+# AI instruction
+GEMINI.md
+SPEC.md

@@ -8,6 +8,7 @@ from experiments.run_multi_seeds import (
     aggregate_seed_results,
     build_experiment_manifest,
     calculate_mean_std,
+    make_console_safe,
     prepare_output_dir,
 )
 
@@ -24,6 +25,12 @@ class TestRunMultiSeeds(unittest.TestCase):
         mean_single, std_single = calculate_mean_std([42.0])
         self.assertEqual(mean_single, 42.0)
         self.assertEqual(std_single, 0.0)
+
+    def test_make_console_safe_escapes_non_ascii_output(self):
+        self.assertEqual(
+            make_console_safe("ok █ �\n"),
+            "ok \\u2588 \\ufffd\n",
+        )
 
     def test_aggregate_seed_results(self):
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -110,6 +117,78 @@ class TestRunMultiSeeds(unittest.TestCase):
             self.assertEqual(
                 summary["linear_probe_accuracy"]["mean"],
                 50.0,
+            )
+
+    def test_aggregate_seed_results_supports_clip_rq2_schema(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_root = Path(tmp_dir)
+            seed_dir = tmp_root / "seed_42"
+            seed_dir.mkdir()
+            metrics = {
+                "overall_accuracy": 68.0,
+                "balanced_accuracy": 58.0,
+                "macro_f1": 53.0,
+                "zero_shot_accuracy": 42.0,
+                "zero_shot_balanced_accuracy": 28.0,
+                "zero_shot_macro_f1": 22.0,
+                "stage1_raw_accuracy": 63.0,
+                "stage1_raw_balanced_accuracy": 38.0,
+                "stage1_raw_macro_f1": 35.0,
+                "stage1_postprocess_accuracy": 64.0,
+                "stage1_postprocess_balanced_accuracy": 40.0,
+                "stage1_postprocess_macro_f1": 37.0,
+                "stage1_accuracy": 64.0,
+                "stage1_balanced_accuracy": 40.0,
+                "stage1_macro_f1": 37.0,
+            }
+            (seed_dir / "metrics.json").write_text(
+                json.dumps(metrics),
+                encoding="utf-8",
+            )
+
+            summary = aggregate_seed_results(
+                tmp_root,
+                [42],
+                metric_schema="clip_rq2",
+            )
+
+            self.assertIn("stage1_raw_accuracy", METRIC_SCHEMAS["clip_rq2"])
+            self.assertEqual(summary["stage1_raw_accuracy"]["mean"], 63.0)
+
+    def test_aggregate_seed_results_supports_resnet50_schema(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_root = Path(tmp_dir)
+            seed_dir = tmp_root / "seed_42"
+            seed_dir.mkdir()
+            metrics = {
+                "overall_accuracy": 68.0,
+                "balanced_accuracy": 58.0,
+                "macro_f1": 53.0,
+                "linear_probe_accuracy": 48.0,
+                "linear_probe_balanced_accuracy": 38.0,
+                "linear_probe_macro_f1": 33.0,
+                "stage1_accuracy": 63.0,
+                "stage1_balanced_accuracy": 50.0,
+                "stage1_macro_f1": 46.0,
+            }
+            (seed_dir / "metrics.json").write_text(
+                json.dumps(metrics),
+                encoding="utf-8",
+            )
+
+            summary = aggregate_seed_results(
+                tmp_root,
+                [42],
+                metric_schema="resnet50",
+            )
+
+            self.assertEqual(
+                METRIC_SCHEMAS["resnet50"][3],
+                "linear_probe_accuracy",
+            )
+            self.assertEqual(
+                summary["linear_probe_accuracy"]["mean"],
+                48.0,
             )
 
     def test_prepare_output_dir_refuses_to_overwrite_existing_artifacts(self):

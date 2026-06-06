@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import torch
+import numpy as np
 
 from experiments.clip_baseline_2stage import (
     build_split_provenance,
@@ -12,6 +13,8 @@ from experiments.clip_baseline_2stage import (
     ensure_output_dir,
     seed_worker,
     should_save_checkpoint,
+    summarize_evaluation,
+    validate_args,
 )
 
 
@@ -49,6 +52,59 @@ class TestClipBaselineHarness(unittest.TestCase):
 
         self.assertTrue(torch.equal(first_order, second_order))
         self.assertFalse(torch.equal(first_order, third_order))
+
+    def test_summarize_evaluation_reports_percentage_metrics(self):
+        summary = summarize_evaluation(
+            75.0,
+            np.array(
+                [
+                    [2, 0],
+                    [1, 1],
+                ]
+            ),
+        )
+
+        self.assertEqual(summary["accuracy"], 75.0)
+        self.assertAlmostEqual(summary["balanced_accuracy"], 75.0)
+        self.assertAlmostEqual(summary["macro_f1"], 73.33333333333333)
+
+    def test_validate_args_rejects_invalid_hyperparameters(self):
+        class Args:
+            epochs = 5
+            stage2_epochs = 10
+            bsz = 16
+            lr_backbone = 1e-6
+            lr_classifier = 1e-4
+            wd = 1e-2
+            shots = 16
+            mix_prob = 0.5
+            cutmix_beta = 1.0
+            alpha = 0.5
+            tau = 0.6
+            device = "cpu"
+
+        validate_args(Args)
+
+        invalid_cases = [
+            ("epochs", 0, "--epochs"),
+            ("stage2_epochs", 0, "--stage2-epochs"),
+            ("bsz", 0, "--bsz"),
+            ("lr_backbone", 0.0, "Learning rates"),
+            ("lr_classifier", 0.0, "Learning rates"),
+            ("wd", -1e-2, "--wd"),
+            ("shots", 0, "--shots"),
+            ("mix_prob", 1.1, "--mix-prob"),
+            ("cutmix_beta", -0.1, "--cutmix-beta"),
+            ("alpha", 1.1, "--alpha"),
+            ("tau", -0.1, "--tau"),
+        ]
+        for name, value, message in invalid_cases:
+            with self.subTest(name=name):
+                original = getattr(Args, name)
+                setattr(Args, name, value)
+                with self.assertRaisesRegex(ValueError, message):
+                    validate_args(Args)
+                setattr(Args, name, original)
 
     @patch("experiments.clip_baseline_2stage.random.seed")
     @patch("experiments.clip_baseline_2stage.np.random.seed")

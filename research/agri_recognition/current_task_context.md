@@ -299,3 +299,76 @@ Rationale:
    cheap.
 4. Balanced accuracy and macro-F1 remain the primary metrics due class
    imbalance.
+
+## ResNet50 Baseline Implementation Context
+
+Date: 2026-06-06
+
+Current task:
+
+1. Commit the completed DINOv3 implementation before starting a new baseline.
+2. Add a ResNet50 baseline that can train locally in the `swat` conda
+   environment.
+3. Keep the implementation modular, simple, and comparable with the CLIP and
+   DINOv3 artifact contract.
+
+Research position:
+
+1. ResNet50 is a classical supervised CNN baseline for RQ1 and a secondary
+   ablation for the two-stage recipe.
+2. It should not replace CLIP/DINOv3 as the central method unless the empirical
+   results clearly justify that shift.
+3. Stage 2 is still worth running, but interpretation must be conditional:
+   improvement supports broader usefulness of the two-stage recipe; degradation
+   supports the claim that the benefit is representation-dependent.
+
+Implementation decision:
+
+1. Use `torchvision.models.resnet50` with `ResNet50_Weights.IMAGENET1K_V2`.
+2. Replace the original `fc` with `nn.Identity` and train a separate linear head
+   over 2048-dimensional features.
+3. Record Phase 0 frozen probe, Stage 1 fine-tuning, and Stage 2 balanced
+   classifier retraining metrics in the same schema used by DINOv3.
+4. Default training uses AdamW; Muon support is included as an optional optimizer
+   branch for symmetry with the previous experiments.
+
+Smoke-test fix:
+
+1. Initial ResNet50 smoke failed during Stage 1 with a Pillow `MemoryError`
+   while converting high-resolution phone images to RGB.
+2. ResNet50 now uses a dedicated image loader that bounds the decoded source
+   image to max side `2048` before RGB conversion and before the official
+   TorchVision ResNet50 transform.
+3. Phase-0 probe embeddings are explicitly released before Stage 1 because
+   ResNet50 feature vectors are 2048-dimensional.
+4. A completed one-seed AdamW smoke produced all expected artifacts before
+   cleanup of the temporary `_codex` run directory.
+5. `conda run` also exposed a Windows codepage issue when printing Unicode
+   progress output; the multi-seed runner now escapes non-ASCII child output
+   for console display while preserving the original log file.
+
+## RQ2 CLIP Ablation Context
+
+Date: 2026-06-06
+
+Decision:
+
+1. RQ2 should focus on the CLIP + Muon pipeline because this is the only
+   backbone/optimizer combination where the two-stage recipe clearly improves
+   over its zero-shot and Stage-1-only phases.
+2. DINOv3 and ResNet50 remain RQ1/boundary-condition evidence; they do not need
+   full component-level RQ2 ablations.
+3. Existing CLIP artifacts are not enough for publish-grade RQ2 because they
+   only compare AdamW vs Muon under the full recipe.
+
+Implementation update:
+
+1. CLIP now records `stage1_raw_*` before WiSE-FT/Tau and
+   `stage1_postprocess_*` after WiSE-FT/Tau.
+2. The old `stage1_*` keys remain as aliases for postprocessed Stage 1 metrics
+   to preserve backwards compatibility.
+3. The multi-seed runner has a `clip_rq2` metric schema.
+4. The CMD runner `scripts/run_clip_rq2_muon_ablation.bat` executes one
+   `clip_rq2` full-reference run plus four CLIP + Muon ablations: no CutMix,
+   CE loss, no WiSE-FT, and no Tau. This keeps the RQ2 control and ablations in
+   the same artifact namespace and metric schema.

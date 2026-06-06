@@ -290,6 +290,44 @@ def plot_confusion_matrix(cm, classes_list, output_path):
     plt.close()
     print(f"Confusion matrix plot saved to: {output_path}")
 
+def summarize_evaluation(accuracy, confusion_matrix):
+    """Return top-1, balanced accuracy, and macro-F1 in percentage units."""
+    scores = calculate_scores(confusion_matrix)
+    macro_f1 = np.mean(list(scores["per_class_f1score"].values())) * 100
+    return {
+        "accuracy": accuracy,
+        "balanced_accuracy": scores["avg_class_accuracy"],
+        "macro_f1": macro_f1,
+        "scores": scores,
+    }
+
+
+def validate_args(args):
+    """Fail fast on invalid experiment settings before writing artifacts."""
+    if args.epochs <= 0:
+        raise ValueError("--epochs must be positive")
+    if args.stage2_epochs <= 0:
+        raise ValueError("--stage2-epochs must be positive")
+    if args.bsz <= 0:
+        raise ValueError("--bsz must be positive")
+    if args.lr_backbone <= 0 or args.lr_classifier <= 0:
+        raise ValueError("Learning rates must be positive")
+    if args.wd < 0:
+        raise ValueError("--wd weight decay must be non-negative")
+    if args.shots <= 0:
+        raise ValueError("--shots must be positive")
+    if not 0.0 <= args.mix_prob <= 1.0:
+        raise ValueError("--mix-prob must be within [0, 1]")
+    if args.cutmix_beta < 0:
+        raise ValueError("--cutmix-beta must be non-negative")
+    if not 0.0 <= args.alpha <= 1.0:
+        raise ValueError("--alpha must be within [0, 1]")
+    if args.tau < 0:
+        raise ValueError("--tau must be non-negative")
+    if args.device.startswith("cuda") and not torch.cuda.is_available():
+        raise ValueError("--device requests CUDA but CUDA is not available")
+
+
 def main():
     parser = argparse.ArgumentParser(description="TLU States Agricultural CLIP 2-Stage Baseline Adaptation")
     
@@ -331,6 +369,7 @@ def main():
     parser.add_argument("--seed", type=int, default=42, help="Random seed for reproducibility")
     
     args = parser.parse_args()
+    validate_args(args)
     
     # 1. Initialization and Directories
     set_seed(args.seed, deterministic=args.deterministic)
@@ -553,6 +592,25 @@ def main():
     
     # 4. Save Loss Curve
     plot_loss_curve(train_losses, val_losses, output_path / "loss_curve.png")
+
+    # Evaluate raw Stage 1 before WiSE-FT/Tau post-processing for RQ2 ablations.
+    stage1_raw_acc, stage1_raw_cm = evaluate(
+        model,
+        classifier_head,
+        test_loader,
+        args.device,
+        args.amp,
+    )
+    stage1_raw_summary = summarize_evaluation(stage1_raw_acc, stage1_raw_cm)
+    np.savetxt(
+        output_path / "stage1_raw_confusion_matrix.csv",
+        stage1_raw_cm,
+        fmt="%d",
+        delimiter=",",
+    )
+    print(f"\nStage 1 Raw Test Accuracy: {round(stage1_raw_summary['accuracy'], 3)}%")
+    print(f"Stage 1 Raw Test Balanced Accuracy: {round(stage1_raw_summary['balanced_accuracy'], 3)}%")
+    print(f"Stage 1 Raw Test Macro-F1: {round(stage1_raw_summary['macro_f1'], 3)}%")
     
     # 5. Apply WiSE-FT (Ensemble Weights)
     if not args.no_wsft:
@@ -593,10 +651,17 @@ def main():
     
     # Evaluate Stage 1 on test split
     stage1_acc, stage1_cm = evaluate(model, classifier_head, test_loader, args.device, args.amp)
-    stage1_metrics = calculate_scores(stage1_cm)
-    stage1_macro_f1 = np.mean(list(stage1_metrics["per_class_f1score"].values())) * 100
+    stage1_summary = summarize_evaluation(stage1_acc, stage1_cm)
+    stage1_metrics = stage1_summary["scores"]
+    stage1_macro_f1 = stage1_summary["macro_f1"]
+    np.savetxt(
+        output_path / "stage1_postprocess_confusion_matrix.csv",
+        stage1_cm,
+        fmt="%d",
+        delimiter=",",
+    )
     print(f"\nStage 1 Test Accuracy: {round(stage1_acc, 3)}%")
-    print(f"Stage 1 Test Balanced Accuracy: {round(stage1_metrics['avg_class_accuracy'], 3)}%")
+    print(f"Stage 1 Test Balanced Accuracy: {round(stage1_summary['balanced_accuracy'], 3)}%")
     print(f"Stage 1 Test Macro-F1: {round(stage1_macro_f1, 3)}%")
 
     # --- PHASE 2: Stage 2 Classifier Retraining (Balanced Probing) ---
@@ -719,6 +784,12 @@ def main():
         "zero_shot_accuracy": zs_acc,
         "zero_shot_balanced_accuracy": zs_metrics['avg_class_accuracy'],
         "zero_shot_macro_f1": zs_macro_f1,
+        "stage1_raw_accuracy": stage1_raw_summary["accuracy"],
+        "stage1_raw_balanced_accuracy": stage1_raw_summary["balanced_accuracy"],
+        "stage1_raw_macro_f1": stage1_raw_summary["macro_f1"],
+        "stage1_postprocess_accuracy": stage1_summary["accuracy"],
+        "stage1_postprocess_balanced_accuracy": stage1_summary["balanced_accuracy"],
+        "stage1_postprocess_macro_f1": stage1_summary["macro_f1"],
         "stage1_accuracy": stage1_acc,
         "stage1_balanced_accuracy": stage1_metrics['avg_class_accuracy'],
         "stage1_macro_f1": stage1_macro_f1,

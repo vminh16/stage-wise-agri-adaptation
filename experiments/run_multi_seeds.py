@@ -26,7 +26,35 @@ METRIC_SCHEMAS = {
         "stage1_balanced_accuracy",
         "stage1_macro_f1",
     ],
+    "clip_rq2": [
+        "overall_accuracy",
+        "balanced_accuracy",
+        "macro_f1",
+        "zero_shot_accuracy",
+        "zero_shot_balanced_accuracy",
+        "zero_shot_macro_f1",
+        "stage1_raw_accuracy",
+        "stage1_raw_balanced_accuracy",
+        "stage1_raw_macro_f1",
+        "stage1_postprocess_accuracy",
+        "stage1_postprocess_balanced_accuracy",
+        "stage1_postprocess_macro_f1",
+        "stage1_accuracy",
+        "stage1_balanced_accuracy",
+        "stage1_macro_f1",
+    ],
     "dinov3": [
+        "overall_accuracy",
+        "balanced_accuracy",
+        "macro_f1",
+        "linear_probe_accuracy",
+        "linear_probe_balanced_accuracy",
+        "linear_probe_macro_f1",
+        "stage1_accuracy",
+        "stage1_balanced_accuracy",
+        "stage1_macro_f1",
+    ],
+    "resnet50": [
         "overall_accuracy",
         "balanced_accuracy",
         "macro_f1",
@@ -45,8 +73,19 @@ SUMMARY_ROWS = {
         ("Phase 1: Stage 1 Fine-Tuned", "stage1"),
         ("Phase 2: Stage 2 Probed", "overall"),
     ],
+    "clip_rq2": [
+        ("Phase 0: CLIP Zero-Shot", "zero_shot"),
+        ("Stage 1: Raw Fine-Tuned", "stage1_raw"),
+        ("Stage 1: WiSE/Tau Postprocess", "stage1_postprocess"),
+        ("Stage 2: Balanced Probed", "overall"),
+    ],
     "dinov3": [
         ("Phase 0: DINOv3 Frozen Probe", "linear_probe"),
+        ("Phase 1: Stage 1 Fine-Tuned", "stage1"),
+        ("Phase 2: Stage 2 Probed", "overall"),
+    ],
+    "resnet50": [
+        ("Phase 0: ResNet50 Frozen Probe", "linear_probe"),
         ("Phase 1: Stage 1 Fine-Tuned", "stage1"),
         ("Phase 2: Stage 2 Probed", "overall"),
     ],
@@ -254,6 +293,11 @@ def should_run_seed(seed_output_dir, resume=False):
     )
 
 
+def make_console_safe(line):
+    """Escape non-ASCII child output so Windows conda wrappers cannot crash."""
+    return line.encode("ascii", errors="backslashreplace").decode("ascii")
+
+
 def run_seed(script, output_dir, seed, extra_args, checkpoint_policy, split_metadata_path, split_paths):
     """Run one seed while teeing stdout into a persistent log."""
     output_dir = Path(output_dir)
@@ -295,7 +339,7 @@ def run_seed(script, output_dir, seed, extra_args, checkpoint_policy, split_meta
         )
         if process.stdout:
             for line in process.stdout:
-                sys.stdout.write(line)
+                sys.stdout.write(make_console_safe(line))
                 sys.stdout.flush()
                 log_handle.write(line)
                 log_handle.flush()
@@ -321,9 +365,9 @@ def print_summary_table(summary, metric_schema="clip"):
         accuracy_key = f"{prefix}_accuracy" if prefix != "overall" else "overall_accuracy"
         balanced_key = f"{prefix}_balanced_accuracy" if prefix != "overall" else "balanced_accuracy"
         f1_key = f"{prefix}_macro_f1" if prefix != "overall" else "macro_f1"
-        accuracy = f"{summary[accuracy_key]['mean']:.2f}% ± {summary[accuracy_key]['std']:.2f}%"
-        balanced = f"{summary[balanced_key]['mean']:.2f}% ± {summary[balanced_key]['std']:.2f}%"
-        macro_f1 = f"{summary[f1_key]['mean']:.2f}% ± {summary[f1_key]['std']:.2f}%"
+        accuracy = f"{summary[accuracy_key]['mean']:.2f}% +/- {summary[accuracy_key]['std']:.2f}%"
+        balanced = f"{summary[balanced_key]['mean']:.2f}% +/- {summary[balanced_key]['std']:.2f}%"
+        macro_f1 = f"{summary[f1_key]['mean']:.2f}% +/- {summary[f1_key]['std']:.2f}%"
         print(f"{label:<35} | {accuracy:<20} | {balanced:<20} | {macro_f1:<20}")
     print("=" * 105)
 
