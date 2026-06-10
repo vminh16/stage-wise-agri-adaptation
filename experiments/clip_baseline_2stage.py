@@ -221,6 +221,112 @@ def evaluate(model, classifier_head, dataloader, device, amp=True):
     acc = (val_acc / val_count) * 100
     return acc, confusion_matrix
 
+def build_prediction_row(sample, true_id, pred_ids, pred_probs, classes_list):
+    """Build one flat CSV row for per-image top-k prediction analysis."""
+    true_id = int(true_id)
+    row = {
+        "path": str(sample["path"]),
+        "target_id": true_id,
+        "target_label": classes_list[true_id],
+        "top1_id": int(pred_ids[0]),
+        "top1_label": classes_list[int(pred_ids[0])],
+        "top1_confidence": float(pred_probs[0]),
+        "top1_correct": int(pred_ids[0]) == true_id,
+        "origin": sample.get("origin", ""),
+        "product": sample.get("product", ""),
+        "extension": sample.get("extension", ""),
+    }
+
+    for rank, (pred_id, pred_prob) in enumerate(zip(pred_ids, pred_probs), start=1):
+        pred_id = int(pred_id)
+        row[f"top{rank}_id"] = pred_id
+        row[f"top{rank}_label"] = classes_list[pred_id]
+        row[f"top{rank}_confidence"] = float(pred_prob)
+
+    return row
+
+def collect_prediction_rows(model, classifier_head, dataset, dataloader, classes_list, device, amp=True, top_k=3):
+    """Collect per-image top-k predictions from a non-shuffled dataset loader."""
+    model.eval()
+    classifier_head.eval()
+
+    effective_top_k = min(int(top_k), len(classes_list))
+    rows = []
+    sample_offset = 0
+
+    with torch.no_grad():
+        for inputs, labels, tokenized_text, _ in dataloader:
+            del tokenized_text
+            inputs = inputs.to(device, non_blocking=True)
+            labels = labels.to(device, non_blocking=True).long()
+
+            if amp and str(device).startswith("cuda"):
+                with torch.cuda.amp.autocast():
+                    image_features = model.encode_image(inputs)
+                    image_features = image_features / image_features.norm(dim=-1, keepdim=True)
+                    logits = classifier_head(image_features)
+            else:
+                image_features = model.encode_image(inputs)
+                image_features = image_features / image_features.norm(dim=-1, keepdim=True)
+                logits = classifier_head(image_features)
+
+            probabilities = torch.softmax(logits.float(), dim=1)
+            top_probs, top_ids = torch.topk(probabilities, k=effective_top_k, dim=1)
+
+            top_ids_cpu = top_ids.cpu().tolist()
+            top_probs_cpu = top_probs.cpu().tolist()
+            labels_cpu = labels.cpu().tolist()
+
+            for row_idx, true_id in enumerate(labels_cpu):
+                sample = dataset.samples[sample_offset + row_idx]
+                rows.append(
+                    build_prediction_row(
+                        sample=sample,
+                        true_id=true_id,
+                        pred_ids=top_ids_cpu[row_idx],
+                        pred_probs=top_probs_cpu[row_idx],
+                        classes_list=classes_list,
+                    )
+                )
+
+            sample_offset += len(labels_cpu)
+
+    if len(rows) != len(dataset):
+        raise RuntimeError(f"Collected {len(rows)} prediction rows for {len(dataset)} dataset samples")
+
+    return rows
+
+def save_prediction_rows(rows, output_path):
+    """Save per-image prediction rows as CSV with a stable top-k field order."""
+    if not rows:
+        raise ValueError("Cannot save empty prediction rows")
+
+    fixed_fields = [
+        "path",
+        "target_id",
+        "target_label",
+        "top1_id",
+        "top1_label",
+        "top1_confidence",
+        "top1_correct",
+        "origin",
+        "product",
+        "extension",
+    ]
+    top_fields = sorted(
+        {field for row in rows for field in row if field.startswith("top") and field not in fixed_fields},
+        key=lambda field: (
+            int(field[3:].split("_", 1)[0]),
+            ["id", "label", "confidence"].index(field.split("_", 1)[1]),
+        ),
+    )
+    fieldnames = fixed_fields + [field for field in top_fields if field not in fixed_fields]
+
+    with open(output_path, "w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=fieldnames)
+        writer.writeheader()
+        writer.writerows(rows)
+
 def select_balanced_subset(dataset, shots=16, seed=42):
     """Extract a perfectly balanced few-shot training subset for Stage 2 classifier retraining."""
     rng = random.Random(seed)
@@ -324,6 +430,8 @@ def validate_args(args):
         raise ValueError("--alpha must be within [0, 1]")
     if args.tau < 0:
         raise ValueError("--tau must be non-negative")
+    if getattr(args, "top_k", 1) <= 0:
+        raise ValueError("--top-k must be positive")
     if args.device.startswith("cuda") and not torch.cuda.is_available():
         raise ValueError("--device requests CUDA but CUDA is not available")
 
@@ -367,6 +475,8 @@ def main():
     parser.add_argument("--no-wsft", action="store_true", help="Disable WiSE-FT weight ensembling")
     parser.add_argument("--no-tau", action="store_true", help="Disable Tau normalization")
     parser.add_argument("--seed", type=int, default=42, help="Random seed for reproducibility")
+    parser.add_argument("--save-predictions", action="store_true", help="Save per-image top-k test predictions for RQ3 analysis")
+    parser.add_argument("--top-k", type=int, default=3, help="Number of top predictions to export when --save-predictions is enabled")
     
     args = parser.parse_args()
     validate_args(args)
@@ -808,6 +918,21 @@ def main():
     
     # 7. Plot Confusion Matrix
     plot_confusion_matrix(test_cm, classes_list, output_path / "confusion_matrix.png")
+
+    if args.save_predictions:
+        prediction_rows = collect_prediction_rows(
+            model=model,
+            classifier_head=probing_head,
+            dataset=test_dataset,
+            dataloader=test_loader,
+            classes_list=classes_list,
+            device=args.device,
+            amp=args.amp,
+            top_k=args.top_k,
+        )
+        predictions_path = output_path / "predictions_test.csv"
+        save_prediction_rows(prediction_rows, predictions_path)
+        print(f"Per-image top-{min(args.top_k, len(classes_list))} predictions saved to: {predictions_path}")
     
     print("\nCLIP Baseline 2-Stage Adaptation completed successfully! Artifacts are ready for analysis.")
 

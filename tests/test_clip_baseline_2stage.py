@@ -8,6 +8,7 @@ import torch
 import numpy as np
 
 from experiments.clip_baseline_2stage import (
+    build_prediction_row,
     build_split_provenance,
     create_data_loader_generator,
     ensure_output_dir,
@@ -68,6 +69,34 @@ class TestClipBaselineHarness(unittest.TestCase):
         self.assertAlmostEqual(summary["balanced_accuracy"], 75.0)
         self.assertAlmostEqual(summary["macro_f1"], 73.33333333333333)
 
+    def test_build_prediction_row_exports_topk_metadata(self):
+        sample = {
+            "path": Path("data/tlu-states/class_a/image.jpg"),
+            "origin": "field",
+            "product": "tomato",
+            "extension": ".jpg",
+        }
+        row = build_prediction_row(
+            sample=sample,
+            true_id=1,
+            pred_ids=[1, 0, 2],
+            pred_probs=[0.72, 0.20, 0.08],
+            classes_list=["class_a", "class_b", "class_c"],
+        )
+
+        self.assertEqual(row["path"], "data\\tlu-states\\class_a\\image.jpg")
+        self.assertEqual(row["target_id"], 1)
+        self.assertEqual(row["target_label"], "class_b")
+        self.assertEqual(row["top1_id"], 1)
+        self.assertEqual(row["top1_label"], "class_b")
+        self.assertAlmostEqual(row["top1_confidence"], 0.72)
+        self.assertTrue(row["top1_correct"])
+        self.assertEqual(row["top2_label"], "class_a")
+        self.assertEqual(row["top3_label"], "class_c")
+        self.assertEqual(row["origin"], "field")
+        self.assertEqual(row["product"], "tomato")
+        self.assertEqual(row["extension"], ".jpg")
+
     def test_validate_args_rejects_invalid_hyperparameters(self):
         class Args:
             epochs = 5
@@ -81,6 +110,7 @@ class TestClipBaselineHarness(unittest.TestCase):
             cutmix_beta = 1.0
             alpha = 0.5
             tau = 0.6
+            top_k = 3
             device = "cpu"
 
         validate_args(Args)
@@ -97,6 +127,7 @@ class TestClipBaselineHarness(unittest.TestCase):
             ("cutmix_beta", -0.1, "--cutmix-beta"),
             ("alpha", 1.1, "--alpha"),
             ("tau", -0.1, "--tau"),
+            ("top_k", 0, "--top-k"),
         ]
         for name, value, message in invalid_cases:
             with self.subTest(name=name):

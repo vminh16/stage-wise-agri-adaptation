@@ -1,8 +1,8 @@
-# Báo cáo Thực nghiệm Khoa học Toàn diện: Phân tích Đối chiếu Backbones (RQ1) và Nghiên cứu Triệt tiêu (RQ2) trên Splits Sạch (Paper-v1)
+# Báo cáo Thực nghiệm Khoa học Toàn diện: Phân tích Đối chiếu Backbones (RQ1), Nghiên cứu Triệt tiêu (RQ2) và Đánh giá Dự đoán Thực tế & Cân chuẩn Độ tin cậy (RQ3) trên Splits Sạch (Paper-v1)
 
 **Dự án:** Nhận dạng Nông sản cấp Thư mục (Agricultural Folder-Level Recognition)  
 **Đường dẫn kết quả:** `artifacts/results/`  
-**Quy mô thử nghiệm:** 5 random seeds độc lập (`42`, `43`, `44`, `45`, `46`) chạy trên tập splits sạch 100% rò rỉ dữ liệu (`paper-v1`).  
+**Quy mô thử nghiệm:** 5 random seeds cho RQ1/RQ2; Seed 42 đại diện phân tích lỗi ảnh thô cho RQ3, chạy trên tập splits sạch (`paper-v1`).  
 
 ---
 
@@ -53,7 +53,7 @@ Bảng số liệu dưới đây tổng hợp kết quả của cả hai giai đ
 | **1. Cắt bỏ Muon (Dùng AdamW)** | $61.14\% \pm 0.82\%$ | $32.23\% \pm 1.00\%$ | $27.13\% \pm 0.77\%$ | $65.61\% \pm 1.16\%$ | $51.17\% \pm 4.89\%$ | **$47.12\% \pm 4.02\%$** | **-6.12%** |
 | **2. Cắt bỏ BalancedSoftmax (Dùng CE)** | $49.53\% \pm 0.44\%$ | $22.93\% \pm 0.35\%$ | $16.44\% \pm 0.21\%$ | $67.92\% \pm 1.69\%$ | $53.58\% \pm 2.99\%$ | **$51.61\% \pm 3.11\%$** | **-1.63%** |
 | **3. Tắt CutMix (No CutMix)** | $65.49\% \pm 1.54\%$ | $41.29\% \pm 1.30\%$ | $38.12\% \pm 1.77\%$ | $68.88\% \pm 1.99\%$ | $56.39\% \pm 2.53\%$ | **$53.52\% \pm 1.76\%$** | **+0.28%** |
-| **4. Tắt Tau Normalization (No Tau)** | $63.34\% \pm 0.95\%$ | $36.92\% \pm 1.06\%$ | $33.03\% \pm 1.46\%$ | $68.38\% \pm 1.73\%$ | $56.13\% \pm 3.14\%$ | **$53.69\% \pm 2.57\%$** | **+0.45%** |
+| **4. Tắt Tau Normalization trên trọng số classifier (No Tau)** | $63.34\% \pm 0.95\%$ | $36.92\% \pm 1.06\%$ | $33.03\% \pm 1.46\%$ | $68.38\% \pm 1.73\%$ | $56.13\% \pm 3.14\%$ | **$53.69\% \pm 2.57\%$** | **+0.45%** |
 | **5. Không dùng WiSE-FT (No WiSE-FT)** | $66.77\% \pm 0.96\%$ | $40.69\% \pm 1.02\%$ | $38.38\% \pm 1.41\%$ | $69.47\% \pm 1.76\%$ | $55.42\% \pm 3.68\%$ | **$53.86\% \pm 3.02\%$** | **+0.62%** |
 
 ---
@@ -69,6 +69,7 @@ Việc thay thế Muon bằng AdamW gây ra sự sụt giảm hiệu năng nghi�
 Khi dùng Cross-Entropy (CE) thông thường, chỉ số Macro-F1 của Stage 1 sụt giảm thảm hại xuống còn **$16.44\%$** (giảm **-20.89%**). Điều này cho thấy CE tối ưu hóa thiên lệch hoàn toàn về phía lớp đa số khi dữ liệu mất cân bằng nặng. Dù Stage 2 Probing (16-shot cân bằng) kéo lại được hiệu năng lên **$51.61\%$**, trần hiệu năng của toàn bộ hệ thống vẫn bị giới hạn do không gian đặc trưng của Stage 1 đã bị méo lệch.
 
 ### C. Cơ chế của Tau Normalization trên Trọng số Classifier
+Lưu ý: `--no-tau` trong repo này là tắt chuẩn hóa chuẩn L2 của **trọng số classifier**, không phải tắt temperature/logit scale của CLIP.
 *   **Bản chất của Tau Normalization:** Trong học máy mất cân bằng lớp, chuẩn L2 của vector trọng số classifier ($\|w_c\|$) của các lớp đa số thường phát triển rất lớn so với lớp thiểu số, khiến mô hình bị thiên lệch khi tính logits ($w_c^T x$). Tau Normalization hiệu chỉnh độ lệch này bằng cách chia trọng số cho chuẩn của nó mũ $\tau$ ($w_c \leftarrow w_c / \|w_c\|^\tau$, trong code $\tau=0.6$).
 *   **Hiệu ứng ở Stage 1:** Khi tắt Tau Normalization (`--no-tau`), Macro-F1 của Stage 1 giảm từ $37.33\%$ xuống còn **$33.03\%$** (giảm **-4.30%**), Balanced Accuracy giảm từ $40.67\%$ xuống còn **$36.92\%$**. Điều này chứng minh Tau Normalization đóng vai trò quyết định trong việc cân bằng các dự đoán trực tiếp từ Stage 1.
 *   **Hiệu ứng ở Stage 2:** Tại Stage 2 Probing, do chúng ta đóng băng visual encoder và tái huấn luyện bộ phân loại mới từ đầu trên một tập dữ liệu **cân bằng hoàn toàn (16-shot)**, các vector trọng số classifier của các lớp tự động có chuẩn tương đồng nhau mà không cần hiệu chỉnh. Vì vậy, hiệu năng Stage 2 khi tắt Tau Normalization vẫn đạt **$53.69\%$** (tương đương với baseline).
@@ -82,8 +83,39 @@ Loại bỏ CutMix giúp cải thiện nhẹ hiệu năng (Macro-F1 tăng **$+0.
 
 ---
 
-## 5. Kết luận & Đóng góp của Nghiên cứu
+## 5. Kết quả Thí nghiệm RQ3: Phân tích Dự đoán Thực tế & Cân chuẩn Độ tin cậy (Calibration Analysis)
 
-Nghiên cứu triệt tiêu hệ thống tại RQ2 xác nhận rằng:
-1.  **Muon** là nhân tố quan trọng nhất giúp bảo toàn chất lượng không gian đặc trưng của visual encoder chéo các seed chạy (+6.12% Macro-F1).
-2.  Sự kết hợp đồng bộ giữa **BalancedSoftmax (Stage 1) + WiSE-FT (ổn định hóa) + Tau Normalization (cân bằng trọng số Stage 1) + Probing phân tầng (Stage 2)** tạo ra giải pháp thích ứng tối ưu và tin cậy nhất cho các mô hình tương phản đa phương thức trên dữ liệu thực tế bị mất cân bằng nặng.
+Thực nghiệm RQ3 sử dụng cấu hình tối ưu nhất (**CLIP ViT-B/32 + Muon Full Pipeline**) chạy trên Seed 42 đại diện để phân tích chi tiết các dự đoán thô ở mức ảnh và đo lường mức độ hiệu chỉnh xác suất (calibration):
+
+### A. Khả năng giải cứu lỗi của Top-K
+*   **Top-1 Accuracy:** **70.83%** (624/881 ảnh đúng nhãn).
+*   **Top-3 Accuracy:** **92.96%** (819/881 ảnh chứa nhãn đúng trong top 3 dự đoán).
+*   **Khả năng giải cứu (Top-3 Rescue Rate):** **75.87%** (195/257 ca dự đoán sai của Top-1 được giải cứu thành công).
+*   *Ý nghĩa thực tế:* Gợi ý giao diện Top-3 giúp giải quyết triệt để phần lớn sai lệch phân loại của mô hình trong vận hành.
+
+### B. Độ hiệu chỉnh xác suất & Hiện tượng thiếu tự tin (Under-confidence)
+*   **Expected Calibration Error (ECE):** **63.12%**
+*   **Mean Top-1 Confidence:** **7.71%** (xác suất softmax trung bình của top-1 cực thấp, gần với mức ngẫu nhiên $1/24 \approx 4.17\%$).
+*   *Phân tích kỹ thuật:* Việc retrain classifier Stage 2 trên tập dữ liệu few-shot cân bằng làm phẳng (flatten) logits đầu ra, khiến phân phối softmax bị nén rất phẳng. Cần thực hiện **Temperature Scaling** trên validation split trước khi áp dụng các bộ lọc ngưỡng tin cậy (confidence thresholds) trong thực tế.
+
+### C. Phân loại lỗi theo nhóm sản phẩm & địa lý (Error Breakdown)
+*   **Theo chủng loại (Product):** Phân loại khoai tây đạt hiệu năng tốt nhất (**95.87%**), trong khi táo gặp nhiều khó khăn nhất (**49.81%**).
+*   **Theo địa lý (Origin):** Khoai tây Đà Lạt đạt **97.35%** độ chính xác. Ngược lại, các địa danh xuất xứ nước ngoài bị nhầm lẫn nghiêm trọng (táo Nam Phi đạt **10.53%**, cam Australia đạt **16.67%**).
+*   **Top cặp nhầm lẫn phổ biến nhất:**
+    1. `america_apple` $\rightarrow$ `newzealand_apple` (34 ca)
+    2. `japan_apple` $\rightarrow$ `newzealand_apple` (32 ca)
+    3. `china-potato` $\rightarrow$ `dalat-potato` (13 ca)
+*   *Khám phá khoa học:* Mô hình đạt **độ chính xác chủng loại nội bộ tuyệt đối (High Intra-product Accuracy)** nhưng gặp **nhầm lẫn nghiêm trọng về xuất xứ địa lý (Cross-origin Confusion)** do đặc trưng hình thái vĩ mô của quả giống nhau, đồng thời bị kéo lệch ranh giới phân lớp về các lớp đa số (như táo New Zealand) do mất cân bằng dữ liệu gốc.
+
+### D. Hiệu năng Vận hành
+*   **Độ trễ suy luận (Latency):** **31.71 ms/image** (~31.5 ảnh/giây), đáp ứng suy luận thời gian thực.
+*   **Bộ nhớ GPU tiêu thụ (VRAM):** **1464 MB** (~1.46 GB), thích hợp chạy trên GPU biên RTX 2050 cấp thấp.
+
+---
+
+## 6. Kết luận & Đóng góp của Nghiên cứu
+
+Hệ thống thực nghiệm từ RQ1 đến RQ3 chứng minh rằng:
+1.  **DINOv3 (SSL)** giữ biểu diễn đóng băng (frozen representation) mạnh nhất cho nông sản (**83.50% Macro-F1**), trong khi tinh chỉnh làm hỏng không gian đặc trưng này.
+2.  **Muon** giúp visual encoder của **CLIP** tối ưu hóa vượt trội so với AdamW (**+6.12% Macro-F1**), nhưng không tương thích với cấu trúc mạng CNN (ResNet50).
+3.  Sự kết hợp của **BalancedSoftmax (Stage 1) + WiSE-FT + Tau Normalization + Probing phân tầng (Stage 2)** cung cấp một quy trình thích ứng hoàn thiện, tối ưu khả năng suy luận Top-3 đạt **92.96%**, nhưng đòi hỏi temperature scaling để giải quyết hiện tượng thiếu tự tin (under-confidence).

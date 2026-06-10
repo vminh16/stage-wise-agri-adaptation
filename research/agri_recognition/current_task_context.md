@@ -372,3 +372,20 @@ Implementation update:
    `clip_rq2` full-reference run plus four CLIP + Muon ablations: no CutMix,
    CE loss, no WiSE-FT, and no Tau. This keeps the RQ2 control and ablations in
    the same artifact namespace and metric schema.
+
+## RQ3 Practical Prediction & Calibration Context
+
+Date: 2026-06-08
+
+Status:
+1. Completed the RQ3 practical prediction evaluation on CLIP + Muon under Seed 42, using the clean `paper-v1` split.
+2. Exported top-k predictions (up to top-3) and ran analysis via `experiments/rq3_prediction_analysis.py`.
+3. Generated all necessary RQ3 analysis CSV/JSON outputs and figures under `artifacts/results/rq3_clip_muon_full_seed42/seed_42/rq3_analysis/`.
+4. Overwrote and detailed the report file `artifacts/results/rq3_clip_muon_full_seed42/report.md` in the workspace results folder.
+5. Created a system-level artifact report `rq3_practical_prediction_report.md` in the app data/artifacts folder to support UI representation.
+
+Key Findings from RQ3:
+- Top-1 Accuracy is 70.83% and Top-3 Accuracy is 92.96%, meaning Top-3 rescues 75.87% of Top-1 errors (195/257).
+- Extreme under-confidence is observed (Mean Top-1 Confidence of 7.71%, ECE of 63.12%), with prediction confidence concentrated below 0.2 due to flat logits after Stage 2 Probing on a few-shot balanced set. Post-hoc Temperature Scaling is mandatory before production threshold deployment.
+- Error breakdown shows near-perfect separation between different product classes (e.g., Potato at 95.87% accuracy) but severe confusion among origin labels of the same product class (e.g., america_apple vs. newzealand_apple, representing 100% of top confusion pairs).
+- Operational latency is 31.71 ms/image and VRAM consumption is 1464 MB (~1.46 GB), confirming real-time feasibility on low-end edge GPUs.
