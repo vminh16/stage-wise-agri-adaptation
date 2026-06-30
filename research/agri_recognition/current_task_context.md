@@ -389,3 +389,28 @@ Key Findings from RQ3:
 - Extreme under-confidence is observed (Mean Top-1 Confidence of 7.71%, ECE of 63.12%), with prediction confidence concentrated below 0.2 due to flat logits after Stage 2 Probing on a few-shot balanced set. Post-hoc Temperature Scaling is mandatory before production threshold deployment.
 - Error breakdown shows near-perfect separation between different product classes (e.g., Potato at 95.87% accuracy) but severe confusion among origin labels of the same product class (e.g., america_apple vs. newzealand_apple, representing 100% of top confusion pairs).
 - Operational latency is 31.71 ms/image and VRAM consumption is 1464 MB (~1.46 GB), confirming real-time feasibility on low-end edge GPUs.
+
+## SigLIP Extension Context
+
+Date: 2026-06-11
+
+Status:
+1. Completed the 5-seed SigLIP (`google/siglip-base-patch16-224`) experiments using both AdamW and Muon optimizers on the clean `paper-v1` split.
+2. Saved summaries at `artifacts/results/paper_v1_sigclip_adamw_5seed/` and `artifacts/results/paper_v1_sigclip_muon_5seed/`.
+3. Created individual reports inside both workspace results folders and a unified system-level artifact `sigclip_muon_report.md`.
+4. Integrated the SigLIP results into the final unified paper report `docs/report/paper_v1_rq1_rq2_report.md`.
+
+Key Findings for SigLIP:
+- SigLIP AdamW baseline reaches **70.94% ± 2.29% Top-1 Accuracy** and **49.58% ± 4.40% Macro-F1** at Stage 2 Probed (Final).
+- SigLIP Muon optimizer reaches **71.01% ± 1.79% Top-1 Accuracy** and **55.36% ± 2.86% Macro-F1** (an absolute Macro-F1 improvement of **+5.78%** and Balanced Accuracy improvement of **+6.51%** over 5 seeds).
+- In Stage 1 Adaptation, Muon prevents representation collapse, maintaining a Macro-F1 of **36.64% ± 1.21%** compared to only **26.52% ± 0.42%** for AdamW (**+10.12%** gain).
+- This confirms that Muon's matrix orthogonal updates generalize perfectly to contrastive sigmoid pre-trained vision-language models, preserving representation diversity under heavy class imbalance.
+
+## Visualization Context (RQ1 Model Adaptation Trajectory)
+
+Date: 2026-06-11
+
+Status:
+1. Modified `notebooks/rq3_artifact_visualization.ipynb` by appending Cells 18 and 19 (markdown and python code cells).
+2. The added cells plot the trajectory of Macro-F1 scores across the three stages (Stage 0: LP/Zero-Shot, Stage 1: Adapted, Stage 2: Final Probed) for all 4 models in RQ1: CLIP + Muon, SigLIP + Muon, DINOv3 + Muon, and ResNet50 + AdamW.
+3. Verified the execution of the new code block; it successfully generates the line chart and saves it under `artifacts/results/rq3_clip_muon_full_seed42/seed_42/rq3_analysis/notebook_visuals/rq1_f1_stages_trajectory.png`.

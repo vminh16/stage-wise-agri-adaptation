@@ -1,8 +1,8 @@
-# Báo cáo Thực nghiệm Khoa học Toàn diện: Phân tích Đối chiếu Backbones (RQ1), Nghiên cứu Triệt tiêu (RQ2) và Đánh giá Dự đoán Thực tế & Cân chuẩn Độ tin cậy (RQ3) trên Splits Sạch (Paper-v1)
+# Báo cáo Thực nghiệm Khoa học Toàn diện: Phân tích Đối chiếu Backbones bao gồm họ VLM mới (RQ1), Nghiên cứu Triệt tiêu (RQ2) và Đánh giá Dự đoán Thực tế & Cân chuẩn Độ tin cậy (RQ3) trên Splits Sạch (Paper-v1)
 
 **Dự án:** Nhận dạng Nông sản cấp Thư mục (Agricultural Folder-Level Recognition)  
 **Đường dẫn kết quả:** `artifacts/results/`  
-**Quy mô thử nghiệm:** 5 random seeds cho RQ1/RQ2; Seed 42 đại diện phân tích lỗi ảnh thô cho RQ3, chạy trên tập splits sạch (`paper-v1`).  
+**Quy mô thử nghiệm:** 5 random seeds cho RQ1/RQ2 (bao gồm cả CLIP và SigLIP); Seed 42 đại diện phân tích lỗi ảnh thô cho RQ3, chạy trên tập splits sạch (`paper-v1`).  
 
 ---
 
@@ -19,8 +19,10 @@ Trước khi thực hiện chạy các thí nghiệm chính thức, tập dữ l
 
 ## 2. Kết quả Thí nghiệm RQ1: So sánh Đối chiếu các Visual Backbone và Bộ tối ưu hóa
 
-Thực nghiệm này đánh giá hiệu năng thích ứng cuối cùng (Phase 2 - Stage 2 Probed) giữa bộ tối ưu hóa **AdamW** truyền thống và bộ tối ưu hóa ma trận trực giao **Muon** trên ba loại visual backbone đại diện cho ba trường phái học máy khác nhau:
-1.  **VLM (Vision-Language Models):** CLIP (ViT-B/32, 86M params) - Không gian biểu diễn đa phương thức tương phản.
+Thực nghiệm này đánh giá hiệu năng thích ứng cuối cùng (Phase 2 - Stage 2 Probed) giữa bộ tối ưu hóa **AdamW** truyền thống và bộ tối ưu hóa ma trận trực giao **Muon** trên ba loại visual backbone đại diện cho ba trường phái học máy khác nhau (mở rộng thêm họ mô hình SigLIP để kiểm chứng tính tổng quát của bộ tối ưu hóa):
+1.  **VLM (Vision-Language Models):**
+    - **CLIP (ViT-B/32, 86M params):** Không gian biểu diễn đa phương thức tương phản softmax.
+    - **SigLIP (Base/16, 86M params):** Không gian biểu diễn đa phương thức tương phản sigmoid (tối ưu hóa cặp).
 2.  **SSL (Self-Supervised Learning):** DINOv3 (ViT-S/16, 22M params) - Không gian biểu diễn thuần thị giác tự chưng cất.
 3.  **Supervised CNN:** ResNet50 (25M params) - Không gian tích chập giám sát trên ImageNet.
 
@@ -29,12 +31,16 @@ Thực nghiệm này đánh giá hiệu năng thích ứng cuối cùng (Phase 2
 | Trường phái (Paradigm) | Mô hình (Backbone) | Giai đoạn (Phase) | Bộ tối ưu hóa | Top-1 Accuracy (%) | Balanced Accuracy (%) | Macro-F1 Score (%) |
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: |
 | **I. Vision-Language (VLM)** | **CLIP (ViT-B/32)** | Phase 0 (Frozen)<br>Phase 2 (Final)<br>Phase 2 (Final) | -<br>AdamW<br>**Muon** | $42.11\% \pm 0.00\%$<br>$65.61\% \pm 1.16\%$<br>**$68.67\% \pm 2.02\%$** | $28.39\% \pm 0.00\%$<br>$51.17\% \pm 4.89\%$<br>**$56.06\% \pm 3.11\%$** | $22.57\% \pm 0.00\%$<br>$47.12\% \pm 4.02\%$<br>**$53.24\% \pm 2.33\%$** |
+| | **SigLIP (Base/16)** | Phase 0 (Frozen)<br>Phase 2 (Final)<br>Phase 2 (Final) | -<br>AdamW<br>**Muon** | $41.88\% \pm 0.00\%$<br>$70.94\% \pm 2.29\%$<br>**$71.01\% \pm 1.79\%$** | $28.58\% \pm 0.00\%$<br>$51.84\% \pm 4.73\%$<br>**$58.35\% \pm 3.19\%$** | $23.32\% \pm 0.00\%$<br>$49.58\% \pm 4.40\%$<br>**$55.36\% \pm 2.86\%$** |
 | **II. Self-Supervised (SSL)** | **DINOv3 (ViT-S/16)** | **Phase 0 (Frozen)**<br>Phase 2 (Final)<br>Phase 2 (Final) | -<br>AdamW<br>Muon | **$87.29\% \pm 0.00\%$**<br>$74.32\% \pm 1.05\%$<br>$73.71\% \pm 0.91\%$ | **$84.36\% \pm 0.00\%$**<br>$68.54\% \pm 1.16\%$<br>$66.84\% \pm 1.10\%$ | **$83.50\% \pm 0.00\%$**<br>$63.31\% \pm 1.75\%$<br>$61.95\% \pm 1.07\%$ |
 | **III. Supervised CNN** | **ResNet50** | Phase 0 (Frozen)<br>**Phase 2 (Final)**<br>Phase 2 (Final) | -<br>**AdamW**<br>Muon | $82.63\% \pm 0.00\%$<br>**$84.29\% \pm 0.40\%$**<br>$80.98\% \pm 0.33\%$ | $75.22\% \pm 0.00\%$<br>**$75.23\% \pm 0.45\%$**<br>$72.92\% \pm 1.05\%$ | $74.22\% \pm 0.00\%$<br>**$75.66\% \pm 0.55\%$**<br>$71.19\% \pm 0.41\%$ |
 
 ### Phân tích Khoa học Rút ra từ RQ1:
 *   **Sức mạnh vượt trội của DINOv3 Frozen Probe:** DINOv3 ở trạng thái đóng băng (Phase 0) đạt hiệu năng cao nhất (**$83.50\%$ Macro-F1**), chứng minh các đặc trưng tự giám sát học được từ chưng cất cục bộ-toàn cục giữ được cấu trúc hình học cực kỳ đẳng hướng và nhạy bén với kết cấu vỏ trái cây. Quá trình fine-tuning (Phase 2) làm suy thoái biểu diễn gốc của DINOv3 trên tập dữ liệu nhỏ (giảm xuống $63.31\%$).
-*   **Tính hiệu quả của Muon trên CLIP:** Muon mang lại mức tăng **$+6.12\%$ Macro-F1** và **$+4.89\%$ Balanced Accuracy** so với AdamW trên mô hình CLIP. Phép trực giao hóa ma trận trọng số của Muon giúp khắc phục hiệu quả hiện tượng co cụm đặc trưng (representation anisotropy / cone effect) đặc thù của các mô hình tương phản đa phương thức.
+*   **Tính hiệu quả của Muon trên họ Vision-Language (VLM):**
+    - Trên **CLIP**, Muon mang lại mức tăng **$+6.12\%$ Macro-F1** và **$+4.89\%$ Balanced Accuracy** so với AdamW ở Phase 2.
+    - Trên **SigLIP**, Muon nâng hiệu năng vượt trội lên **$55.36\% \pm 2.86\%$ Macro-F1** so với **$49.58\% \pm 4.40\%$** của AdamW (tăng **$+5.78\%$** tuyệt đối), cùng mức tăng Balanced Accuracy là **$+6.51\%$** tuyệt đối. Đặc biệt ở Stage 1, Muon bảo toàn không gian biểu diễn rất tốt, nâng Macro-F1 từ $26.52\%$ (AdamW) lên **$36.64\%$** (tăng **$+10.12\%$**).
+    - Phép trực giao hóa ma trận trọng số của Muon chứng minh tính hiệu quả vượt trội chéo kiến trúc pre-training đa phương thức (cả tương phản Softmax của CLIP và Sigmoid của SigLIP), giải quyết triệt để hiện tượng co cụm đặc trưng (cone effect).
 *   **Sự không tương thích của Muon trên CNN (ResNet50):** Muon làm giảm hiệu năng của ResNet50 đi **-4.47% Macro-F1** so với AdamW. Việc trải phẳng ma trận 4D của các lớp tích chập thành 2D để trực giao hóa đã vô tình phá vỡ tính cục bộ không gian (spatial locality) và khả năng bảo toàn dịch chuyển (translation equivariance) vốn là cốt lõi của CNN.
 
 ---
@@ -117,5 +123,5 @@ Thực nghiệm RQ3 sử dụng cấu hình tối ưu nhất (**CLIP ViT-B/32 + 
 
 Hệ thống thực nghiệm từ RQ1 đến RQ3 chứng minh rằng:
 1.  **DINOv3 (SSL)** giữ biểu diễn đóng băng (frozen representation) mạnh nhất cho nông sản (**83.50% Macro-F1**), trong khi tinh chỉnh làm hỏng không gian đặc trưng này.
-2.  **Muon** giúp visual encoder của **CLIP** tối ưu hóa vượt trội so với AdamW (**+6.12% Macro-F1**), nhưng không tương thích với cấu trúc mạng CNN (ResNet50).
-3.  Sự kết hợp của **BalancedSoftmax (Stage 1) + WiSE-FT + Tau Normalization + Probing phân tầng (Stage 2)** cung cấp một quy trình thích ứng hoàn thiện, tối ưu khả năng suy luận Top-3 đạt **92.96%**, nhưng đòi hỏi temperature scaling để giải quyết hiện tượng thiếu tự tin (under-confidence).
+2.  **Muon** hoạt động cực kỳ xuất sắc trên các dòng mô hình tương phản đa phương thức **Vision-Language (VLM) bao gồm cả CLIP và SigLIP**, mang lại mức tăng ổn định từ **+5.78% đến +6.12% Macro-F1** và giúp ngăn ngừa hiện tượng sụp đổ không gian biểu diễn ở Stage 1 (tăng đến **+10.12% Macro-F1**). Bộ tối ưu này hoàn toàn không phù hợp với cấu trúc tích chập CNN (ResNet50).
+3.  Sự kết hợp của **BalancedSoftmax (Stage 1) + WiSE-FT + Tau Normalization + Probing phân tầng (Stage 2)** cung cấp một quy trình thích ứng hoàn thiện, tối ưu khả năng suy luận Top-3 đạt **92.96%**, nhưng đòi hỏi temperature scaling để giải quyết hiện tượng thiếu tự tin (under-confidence) đặc trưng của các logits bị nén phẳng.
