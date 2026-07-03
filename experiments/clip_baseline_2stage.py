@@ -148,7 +148,15 @@ def get_class_name_prompts(classes_dict, tokenizer):
     for class_id, label_raw in sorted(classes_dict.items()):
         # Normalize folder label by replacing underscores and dashes with spaces
         label_clean = label_raw.replace("_", " ").replace("-", " ")
-        prompt = f"a photo of agricultural product {label_clean}"
+        
+        # Adjust prompt template dynamically
+        label_lower = label_clean.lower()
+        if any(prod in label_lower for prod in ["apple", "grape", "orange", "potato", "strawberry"]):
+            prompt = f"a photo of agricultural product {label_clean}"
+        elif any(breed in label_lower for breed in ["tzu", "beagle", "hound", "foxhound", "terrier", "retriever", "sheepdog", "samoyed", "dingo"]):
+            prompt = f"a photo of a {label_clean}, a type of dog"
+        else:
+            prompt = f"a photo of a {label_clean}"
         
         # Tokenize using model's tokenizer (usually clip.tokenize or open_clip.get_tokenizer)
         # Tokenizer returns tensor of shape (1, 77) or similar

@@ -414,3 +414,26 @@ Status:
 1. Modified `notebooks/rq3_artifact_visualization.ipynb` by appending Cells 18 and 19 (markdown and python code cells).
 2. The added cells plot the trajectory of Macro-F1 scores across the three stages (Stage 0: LP/Zero-Shot, Stage 1: Adapted, Stage 2: Final Probed) for all 4 models in RQ1: CLIP + Muon, SigLIP + Muon, DINOv3 + Muon, and ResNet50 + AdamW.
 3. Verified the execution of the new code block; it successfully generates the line chart and saves it under `artifacts/results/rq3_clip_muon_full_seed42/seed_42/rq3_analysis/notebook_visuals/rq1_f1_stages_trajectory.png`.
+
+## ImageWoof Generalization Context
+
+Date: 2026-07-03
+
+Status:
+1. Completed ImageWoof generalization experiments chéo 5 seeds for all 4 RQ1 architectures (CLIP, SigLIP, DINOv3, ResNet50), all 5 RQ2 ablation configurations (CE, no CutMix, no Tau, no WiSE-FT) using CLIP Muon, and the RQ3 practical prediction/calibration analysis using CLIP Muon on seed 42.
+2. Created detailed workspace reports inside `imagewoof_dinov3_adamw_5seed/report.md`, `imagewoof_dinov3_muon_5seed/report.md`, `imagewoof_resnet50_adamw_5seed/report.md`, `imagewoof_resnet50_muon_5seed/report.md`, all `imagewoof_rq2_clip_muon_.../report.md` result directories, and `imagewoof_rq3_clip_muon_full_seed42/report.md`.
+3. Created unified evaluation reports at `docs/report/imagewoof_rq1_report.md`, `docs/report/imagewoof_rq2_report.md`, and `docs/report/imagewoof_rq3_report.md` summarizing the generalization, ablation, and calibration dynamics.
+
+Key Findings for ImageWoof:
+- **CLIP & SigLIP (VLM):** Muon improves CLIP Macro-F1 by **+1.50%** ($80.91\%$ vs $79.41\%$), and SigLIP Macro-F1 by **+4.32%** ($87.95\%$ vs $83.63\%$). These results verify that Muon's matrix orthogonal updates generalize beyond agricultural datasets to standard animal classification subsets under class imbalance.
+- **DINOv3 (SSL):** Keeping the encoder frozen (Linear Probe) is the optimal strategy, reaching **90.18% Macro-F1**. Fine-tuning damages the feature space, leading to a drop to **89.20% (AdamW)** and **85.30% (Muon)**. Muon accelerates representation drift due to its strict orthogonal updates.
+- **ResNet50 (CNN):** Keeping the encoder frozen (Linear Probe) achieves the best performance of **96.41% Macro-F1** because the ImageWoof classes are already present in ImageNet-1k pre-training. Fine-tuning causes local overfitting (dropping to **94.14%** under AdamW and **93.92%** under Muon). Muon's orthogonal constraint degrades performance on CNN 4D kernels by breaking spatial correlations.
+- **Ablation Studies (RQ2):** 
+  - *BalancedSoftmax:* Replacing it with Cross-Entropy causes Stage 1 Macro-F1 to plunge by **-19.83%** (from $71.33\%$ to $51.50\%$) and Stage 2 Final Macro-F1 to drop by **-9.00%** (to $71.91\%$), confirming it as the most critical component.
+  - *CutMix:* Removing it improves Final Macro-F1 to **81.34%** (+0.43% gain) as it prevents noisy/unrealistic blended samples in fine-grained tasks.
+  - *Tau Normalization:* Omitting it reduces Final Macro-F1 by **-1.58%** due to weight norm bias of majority classes.
+  - *WiSE-FT:* Removing it improves in-distribution Final Macro-F1 by **+2.16%** (reaching **83.07%**) but introduces trade-offs with out-of-distribution robustness.
+- **Calibration & Practical Predictions (RQ3):**
+  - *Top-3 Rescue:* Achieving **97.51% Top-3 Accuracy** vs **81.74% Top-1 Accuracy** (rescuing **86.35%** of errors), supporting a Top-3 recommendation interface in production.
+  - *Under-confidence:* Mean top-1 confidence is compressed to **12.66%** resulting in a high ECE of **69.08%** due to logit-flattening from Stage 2 probing on balanced few-shot data and Tau normalization. Temperature scaling is required before deployment.
+  - *Latency & VRAM:* Low latency of **11.94 ms/image** and **1.46 GB GPU VRAM** confirm model capability for edge/mobile device deployment.

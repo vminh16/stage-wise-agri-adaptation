@@ -3,12 +3,18 @@ setlocal
 set PYTHONUTF8=1
 
 REM Run from the repository root: C:\Users\USER\Desktop\SWAT
-REM This file uses conda run so it does not depend on PowerShell activation.
+REM NOTE: If you encounter "ModuleNotFoundError" in this script, you can replace
+REM "python" below with the absolute path: "C:\Users\USER\AppData\Local\Programs\Python\Python311\python.exe"
 
 cmd /c python experiments\run_multi_seeds.py ^
   --script experiments\sigclip_baseline_2stage.py ^
-    ^
-  --output-dir artifacts\results\paper_v1_sigclip_adamw_5seed ^
+  --metric-schema sigclip ^
+  --output-dir artifacts\results\imagewoof_sigclip_adamw_5seed ^
+  --root data\imagewoof_subset ^
+  --train-csv data\imagewoof_subset\splits\train.csv ^
+  --val-csv data\imagewoof_subset\splits\val.csv ^
+  --test-csv data\imagewoof_subset\splits\test.csv ^
+  --split-metadata data\imagewoof_subset\splits\split_metadata.json ^
   --checkpoint-policy none ^
   --optim AdamW ^
   --epochs 5 ^
@@ -24,7 +30,12 @@ if errorlevel 1 exit /b %errorlevel%
 cmd /c python experiments\run_multi_seeds.py ^
   --script experiments\sigclip_baseline_2stage.py ^
   --metric-schema sigclip ^
-  --output-dir artifacts\results\paper_v1_sigclip_muon_5seed ^
+  --output-dir artifacts\results\imagewoof_sigclip_muon_5seed ^
+  --root data\imagewoof_subset ^
+  --train-csv data\imagewoof_subset\splits\train.csv ^
+  --val-csv data\imagewoof_subset\splits\val.csv ^
+  --test-csv data\imagewoof_subset\splits\test.csv ^
+  --split-metadata data\imagewoof_subset\splits\split_metadata.json ^
   --checkpoint-policy none ^
   --optim Muon ^
   --epochs 5 ^
