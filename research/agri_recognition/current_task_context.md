@@ -437,3 +437,63 @@ Key Findings for ImageWoof:
   - *Top-3 Rescue:* Achieving **97.51% Top-3 Accuracy** vs **81.74% Top-1 Accuracy** (rescuing **86.35%** of errors), supporting a Top-3 recommendation interface in production.
   - *Under-confidence:* Mean top-1 confidence is compressed to **12.66%** resulting in a high ECE of **69.08%** due to logit-flattening from Stage 2 probing on balanced few-shot data and Tau normalization. Temperature scaling is required before deployment.
   - *Latency & VRAM:* Low latency of **11.94 ms/image** and **1.46 GB GPU VRAM** confirm model capability for edge/mobile device deployment.
+
+## COCO Generalization Context (RQ1)
+
+Date: 2026-07-04
+
+Status:
+1. Completed COCO generalization experiments chéo 5 seeds for all 4 RQ1 architectures (CLIP, SigLIP, DINOv3, ResNet50) comparing AdamW vs Muon.
+2. Created detailed workspace reports inside `coco_clip_adamw_5seed/report.md`, `coco_clip_muon_5seed/report.md`, `coco_sigclip_adamw_5seed/report.md`, `coco_sigclip_muon_5seed/report.md`, `coco_dinov3_adamw_5seed/report.md`, `coco_dinov3_muon_5seed/report.md`, `coco_resnet50_adamw_5seed/report.md`, and `coco_resnet50_muon_5seed/report.md`.
+3. Created a unified evaluation report at `docs/report/coco_rq1_report.md` summarizing the generalization dynamics.
+
+Key Findings for COCO:
+- **DINOv3 (SSL):** Keeping the encoder frozen (Linear Probe) is the optimal strategy on small-scale datasets, reaching **88.43% Macro-F1**. Fine-tuning causes overfitting/forgetting on the tiny COCO training set (1,324 samples), dropping to **86.16% (AdamW)** and **85.87% (Muon)**.
+- **ResNet50 (CNN):** Linear Probe achieves **80.76% Macro-F1** due to ImageNet-1k pre-training overlaps. Fine-tuning degrades performance heavily to **74.39% (AdamW)** and **72.08% (Muon)** due to local overfitting and spatial kernel correlation loss.
+- **Muon vs AdamW:** Unlike large datasets, Muon underperforms AdamW on the tiny COCO training split (CLIP: $82.27\%$ vs $85.09\%$; SigLIP: $84.77\%$ vs $85.78\%$). Because the total update steps are extremely few (410 steps total), Muon's strict matrix orthogonal constraints restrict quick adaptation compared to AdamW's flexible coordinate-wise updates.
+- **SigLIP:** Demonstrates higher resilience than CLIP on few-shot data, reaching **85.78% Macro-F1** (AdamW) vs **85.09%** for CLIP.
+
+## FGVC Aircraft Generalization Context (RQ1)
+
+Date: 2026-07-07
+
+Status:
+1. Completed FGVC Aircraft generalization experiments chéo 5 seeds for all 4 RQ1 architectures (CLIP, SigLIP, DINOv3, ResNet50) comparing AdamW vs Muon, and the 1-seed Muon run on FGVC Aircraft with 30 epochs.
+2. Created detailed workspace reports inside `fgvc_clip_adamw_5seed/report.md`, `fgvc_clip_muon_5seed/report.md`, `fgvc_sigclip_adamw_5seed/report.md`, `fgvc_sigclip_muon_5seed/report.md`, `fgvc_dinov3_adamw_5seed/report.md`, `fgvc_dinov3_muon_5seed/report.md`, `fgvc_resnet50_adamw_5seed/report.md`, and `fgvc_resnet50_muon_5seed/report.md`.
+3. Created a unified evaluation report at `docs/report/fgvc_rq1_report.md` summarizing the generalization dynamics.
+
+Key Findings for FGVC Aircraft:
+- **SigLIP (VLM Champion):** Achieves outstanding performance in fine-grained aircraft variant classification, reaching **78.72% Macro-F1** (Muon) and **78.67%** (AdamW) compared to only **60.24%** for CLIP. This is attributed to SigLIP's pairwise sigmoid loss (preventing cross-class competition) and ViT-B/16 architecture (providing 4x higher spatial resolution to capture local aircraft features like engine count/doors).
+- **DINOv3 Representation Collapse:** Demonstrates a massive catastrophic degradation when visual backbone parameters are fine-tuned on few-shot data. While DINOv3 Linear Probe achieves **76.23% Macro-F1**, fine-tuning pulls it down to **46.09% (AdamW)** and **45.22% (Muon)** due to visual feature warping and loss of isotropy.
+- **ResNet50:** Suffers poor performance (~43-47%) due to ImageNet pre-training lacking localized aircraft features, and training size (322 images) being too small to learn them. Muon degrades performance further due to 4D spatial filter orthogonalization.
+- **Muon Step Constraints:** Like COCO, Muon underperforms AdamW on CLIP and ResNet50. With only 322 training images, the total update steps are extremely few (100 steps total chéo 5 epochs), preventing Muon's strict matrix orthogonal constraints from converging properly.
+- **Epoch Extension Impact:** Increasing Stage 1 epochs to 30 for the 1-seed Muon run on FGVC Aircraft increased its Stage 1 Macro-F1 from **57.04%** to **60.35%** (a gain of **+3.31%**), confirming that extending gradient update steps allows Muon's matrix orthogonalization to adapt the visual feature space much better.
+
+## Flowers Generalization Context (RQ1)
+
+Date: 2026-07-08
+
+Status:
+1. Completed Flowers generalization experiments chéo 3 seeds for all 4 RQ1 architectures (CLIP, SigLIP, DINOv3, ResNet50) comparing AdamW vs Muon.
+2. Created detailed workspace reports inside `flowers_clip_adamw_3seed/report.md`, `flowers_clip_muon_3seed/report.md`, `flowers_sigclip_adamw_3seed/report.md`, `flowers_sigclip_muon_3seed/report.md`, `flowers_dinov3_adamw_3seed/report.md`, `flowers_dinov3_muon_3seed/report.md`, `flowers_resnet50_adamw_3seed/report.md`, and `flowers_resnet50_muon_3seed/report.md`.
+3. Created a unified evaluation report at `docs/report/flowers_rq1_report.md` summarizing the generalization dynamics.
+
+Key Findings for Flowers:
+- **Performance Ceiling & Saturation:** The subset of Flowers (12 classes, 986 training images) proves highly separable, causing models to reach peak performance. **DINOv3** achieves a perfect **100.00% Macro-F1** (both Linear Probe and final Stage 2), and **SigLIP** reaches a near-perfect **99.93% (AdamW)** and **99.86% (Muon)**.
+- **ResNet50:** Benefits from fine-tuning, improving from **96.24% (Linear Probe)** to **97.51% (AdamW)**, due to the domain match between flowers and ImageNet pre-training.
+- **Muon vs. AdamW:** Similar to COCO, Muon slightly underperforms AdamW on CLIP ($95.52\%$ vs $97.41\%$) and ResNet50 ($95.55\%$ vs $97.51\%$) because the total update steps are small (305 steps total chéo 5 epochs), limiting Muon's convergence speed. In addition, Muon's 4D spatial filter flattening degrades ResNet50 performance.
+
+## Food-101 Generalization Context (RQ1)
+
+Date: 2026-07-09
+
+Status:
+1. Completed Food-101 generalization experiments chéo 3 seeds for all 4 RQ1 architectures (CLIP, SigLIP, DINOv3, ResNet50) comparing AdamW vs Muon.
+2. Created detailed workspace reports inside `food101_clip_adamw_3seed/report.md`, `food101_clip_muon_3seed/report.md`, `food101_sigclip_adamw_3seed/report.md`, `food101_sigclip_muon_3seed/report.md`, `food101_dinov3_adamw_3seed/report.md`, `food101_dinov3_muon_3seed/report.md`, `food101_resnet50_adamw_3seed/report.md`, and `food101_resnet50_muon_3seed/report.md`.
+3. Created a unified evaluation report at `docs/report/food101_rq1_report.md` summarizing the generalization dynamics.
+
+Key Findings for Food-101:
+- **Muon Prevents Representation Collapse:** On the highly imbalanced Food-101 subset (4,623 training images, 6.8x imbalance), AdamW fine-tuning on SigLIP causes severe representation collapse, dropping Stage 1 Raw Macro-F1 from **86.17% (Zero-Shot)** to **70.17%**. Muon, by enforcing strict weight matrix orthogonality, successfully prevents this collapse, maintaining a high **85.10% Stage 1 Raw Macro-F1** (an absolute gain of **+14.93%** over AdamW).
+- **CLIP Muon Superiority:** CLIP Muon achieves **83.04% Stage 1 Macro-F1**, outperforming CLIP AdamW (**81.80%**, a gain of **+1.24%**) and exceeding the Zero-Shot baseline (**82.78%**). This validates the effectiveness of Muon for fine-tuning visual encoder parameters when given sufficient update steps (1,440 steps total).
+- **DINOv3 and ResNet50 Fine-Tuning Losses:** Fine-tuning DINOv3 and ResNet50 on this dataset degrades performance compared to their frozen Linear Probe baselines (DINOv3 LP: **80.25%** vs Stage 2: **78.15%**; ResNet50 LP: **72.56%** vs Stage 2: **70.20%**).
+- **CNN Muon Mismatch:** ResNet50 Muon suffers a significant performance drop, reaching only **65.85% Macro-F1** (**-4.35%** lower than ResNet50 AdamW) because flattening the 4D convolutional kernels into 2D matrices for orthogonalization breaks spatial neighborhood dependencies.

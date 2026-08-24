@@ -155,6 +155,12 @@ def get_class_name_prompts(classes_dict, tokenizer):
             prompt = f"a photo of agricultural product {label_clean}"
         elif any(breed in label_lower for breed in ["tzu", "beagle", "hound", "foxhound", "terrier", "retriever", "sheepdog", "samoyed", "dingo"]):
             prompt = f"a photo of a {label_clean}, a type of dog"
+        elif any(kw in label_lower for kw in ["737", "727", "707", "747", "757", "767", "777", "a320", "a330", "a340", "a380", "a310", "a318", "a319", "a321", "atr", "bae", "cessna", "erj", "fokker", "aircraft", "airplane"]):
+            prompt = f"a photo of a {label_clean}, a type of aircraft"
+        elif any(kw in label_lower for kw in ["petunia", "flower", "lily", "watercress", "rose", "frangipani", "foxglove", "cyclamen", "lotus", "hibiscus"]):
+            prompt = f"a photo of a {label_clean}, a type of flower"
+        elif any(kw in label_lower for kw in ["carpaccio", "tartare", "cake", "mousse", "mignon", "yogurt", "ice cream", "pho", "chop", "ramen", "steak"]):
+            prompt = f"a photo of {label_clean}, a type of food"
         else:
             prompt = f"a photo of a {label_clean}"
         

@@ -87,10 +87,8 @@ cmd /c python experiments\run_multi_seeds.py ^
   --epochs 5 ^
   --stage2-epochs 10 ^
   --bsz 16 ^
-  --eval-bsz 32 ^
   --lr-backbone 1e-6 ^
-  --lr-classifier 1e-4 ^
-  --stage2-lr 1e-3
+  --lr-classifier 1e-4
 
 if errorlevel 1 goto :error
 
@@ -110,10 +108,8 @@ cmd /c python experiments\run_multi_seeds.py ^
   --epochs 5 ^
   --stage2-epochs 10 ^
   --bsz 16 ^
-  --eval-bsz 32 ^
   --lr-backbone 1e-6 ^
-  --lr-classifier 1e-4 ^
-  --stage2-lr 1e-3
+  --lr-classifier 1e-4
 
 if errorlevel 1 goto :error
 
